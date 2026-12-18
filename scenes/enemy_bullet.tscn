@@ -1,0 +1,29 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy_bullet.gd" id="1_script"]
+[ext_resource type="Shader" path="res://shaders/laser_bolt.gdshader" id="2_laser"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_enemy_laser"]
+render_priority = 6
+shader = ExtResource("2_laser")
+shader_parameter/core_color = Color(1, 0.92, 0.72, 1)
+shader_parameter/glow_color = Color(1, 0.2, 0.08, 1)
+shader_parameter/intensity = 2.8
+
+[sub_resource type="QuadMesh" id="QuadMesh_enemy_laser"]
+material = SubResource("ShaderMaterial_enemy_laser")
+size = Vector2(1.25, 0.28)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(0.95, 0.24, 2.6)
+
+[node name="EnemyBullet" type="Area3D"]
+script = ExtResource("1_script")
+speed = 24.0
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("QuadMesh_enemy_laser")
+cast_shadow = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_1")

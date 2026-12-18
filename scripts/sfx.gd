@@ -5,6 +5,7 @@ const SAMPLE_RATE := 22050
 
 static var _initialized: bool = false
 static var _laser_wav: AudioStreamWAV
+static var _enemy_laser_wav: AudioStreamWAV
 static var _charged_wav: AudioStreamWAV
 static var _hit_wav: AudioStreamWAV
 static var _explosion_wav: AudioStreamWAV
@@ -31,6 +32,11 @@ static func get_charge_loop_stream() -> AudioStreamWAV:
 static func play_laser(host: Node) -> void:
 	_ensure_sounds()
 	_play(host, _laser_wav, -10.0, randf_range(0.94, 1.08))
+
+
+static func play_enemy_laser(host: Node) -> void:
+	_ensure_sounds()
+	_play(host, _enemy_laser_wav, -13.0, randf_range(0.90, 1.10))
 
 
 static func play_charged_shot(host: Node) -> void:
@@ -67,6 +73,7 @@ static func _ensure_sounds() -> void:
 		return
 	_initialized = true
 	_laser_wav = _synth_laser()
+	_enemy_laser_wav = _synth_enemy_laser()
 	_charged_wav = _synth_charged()
 	_hit_wav = _synth_hit()
 	_explosion_wav = _synth_explosion()
@@ -109,6 +116,27 @@ static func _synth_laser() -> AudioStreamWAV:
 		var env: float = (1.0 - u) * (1.0 - u) * minf(t / 0.005, 1.0)
 		var tone: float = sin(phase) * 0.65 + sin(phase * 2.0) * 0.25 + (1.0 if sin(phase) >= 0.0 else -1.0) * 0.1
 		samples[i] = tone * env * 0.7
+	return _make_wav(samples)
+
+
+static func _synth_enemy_laser() -> AudioStreamWAV:
+	# Lower, grittier alien plasma pulse so enemy shots are distinct from player lasers.
+	var duration := 0.16
+	var count := int(SAMPLE_RATE * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase := 0.0
+	var mod_phase := 0.0
+	for i in range(count):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var u: float = t / duration
+		var freq: float = lerpf(720.0, 145.0, pow(u, 0.6))
+		phase += TAU * freq / float(SAMPLE_RATE)
+		mod_phase += TAU * 62.0 / float(SAMPLE_RATE)
+		var env: float = pow(1.0 - u, 1.7) * minf(t / 0.006, 1.0)
+		var sq: float = 1.0 if sin(phase) >= 0.0 else -1.0
+		var sig: float = (sin(phase) * 0.55 + sq * 0.35) * (0.8 + 0.2 * sin(mod_phase))
+		samples[i] = sig * env * 0.65
 	return _make_wav(samples)
 
 

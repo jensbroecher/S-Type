@@ -17,6 +17,7 @@ const MIN_CHARGE_TIME := 0.5
 var _engine_hum_player: AudioStreamPlayer
 var _engine_wash_player: AudioStreamPlayer
 var _charge_audio_player: AudioStreamPlayer
+var _hit_invuln_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -210,6 +211,17 @@ func _process(delta: float) -> void:
 		charge_time = 0.0
 		ship.set_charge_ratio(0.0)
 		_update_charge_audio(0.0, false)
+
+	if _hit_invuln_timer > 0.0:
+		_hit_invuln_timer = maxf(_hit_invuln_timer - delta, 0.0)
+		ship.visible = _hit_invuln_timer <= 0.0 or int(floor(_hit_invuln_timer * 24.0)) % 2 == 0
+
+
+func take_hit(_amount: int = 1) -> void:
+	if _hit_invuln_timer > 0.0:
+		return
+	_hit_invuln_timer = 0.65
+	Sfx.play_hit(self)
 
 
 func _get_fire_positions() -> Array[Vector3]:

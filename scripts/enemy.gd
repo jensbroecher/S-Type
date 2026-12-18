@@ -7,10 +7,15 @@ enum FlightPattern { STRAIGHT, SINE_WAVE, SWOOP }
 @export var flight_pattern: FlightPattern = FlightPattern.SINE_WAVE
 @export var wave_amplitude: float = 3.2
 @export var wave_frequency: float = 2.2
+@export var enemy_bullet_scene: PackedScene = preload("res://scenes/enemy_bullet.tscn")
+@export var fire_interval_min: float = 1.6
+@export var fire_interval_max: float = 3.4
+@export var fire_chance: float = 0.65
 
 var _time: float = 0.0
 var _base_y: float = 0.0
 var _hit_flash_timer: float = 0.0
+var _fire_timer: float = 1.2
 var _visual_root: Node3D
 var _palette: ShipPalette
 var _flash_mats: Array[ShaderMaterial] = []
@@ -18,6 +23,7 @@ var _flash_mats: Array[ShaderMaterial] = []
 
 func _ready() -> void:
 	_base_y = global_position.y
+	_fire_timer = randf_range(0.7, fire_interval_max)
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
 	_build_drone_mesh()
@@ -126,9 +132,47 @@ func _physics_process(delta: float) -> void:
 		if _hit_flash_timer <= 0.0:
 			_set_hit_flash(0.0)
 
+	_fire_timer -= delta
+	if _fire_timer <= 0.0:
+		_fire_timer = randf_range(fire_interval_min, fire_interval_max)
+		if randf() <= fire_chance:
+			_try_fire_at_player()
+
 	# Clean up well off the left edge
 	if global_position.x < -50.0:
 		queue_free()
+
+
+func _try_fire_at_player() -> void:
+	if enemy_bullet_scene == null:
+		return
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var player := root.get_node_or_null("Player") as Node3D
+	if player == null or not is_instance_valid(player):
+		return
+	# Only fire while on-screen and ahead of the player.
+	if global_position.x > 34.0 or global_position.x < player.global_position.x + 4.0:
+		return
+
+	var spawn_pos := global_position + Vector3(-1.55, -0.06, 0.0)
+	var to_player := Vector3(
+		player.global_position.x - spawn_pos.x,
+		player.global_position.y - spawn_pos.y,
+		0.0
+	)
+	if to_player.length_squared() < 0.01:
+		return
+	var dir := to_player.normalized()
+	if dir.x > -0.35:
+		return
+
+	var bullet := enemy_bullet_scene.instantiate()
+	bullet.direction = dir
+	root.add_child(bullet)
+	bullet.global_position = spawn_pos
+	Sfx.play_enemy_laser(self)
 
 
 func take_damage(amount: int) -> void:
@@ -157,4 +201,6 @@ func die() -> void:
 
 func _on_body_entered(body: Node3D) -> void:
 	if body.name == "Player":
+		if body.has_method("take_hit"):
+			body.take_hit(1)
 		die()
