@@ -1,16 +1,67 @@
 extends Node3D
 
+signal score_changed(new_score: int)
+
 @export var enemy_scene: PackedScene = preload("res://scenes/enemy_basic.tscn")
 @export var spawn_interval: float = 1.85
 @export var max_active_enemies: int = 12
 
 @onready var enemies_root: Node3D = $Enemies
+@onready var player_node: Node = get_node_or_null("Player")
+@onready var title_menu: CanvasLayer = get_node_or_null("TitleMenu")
 
+var score: int = 0
 var _spawn_timer: float = 0.6
 var _wave_index: int = 0
+var _player_lost: bool = false
+var _game_started: bool = false
+
+
+func _ready() -> void:
+	if player_node != null and player_node.has_signal("destroyed") and not player_node.destroyed.is_connected(_on_player_destroyed):
+		player_node.destroyed.connect(_on_player_destroyed)
+
+	# Hold the simulation until the title screen hands over control.
+	_set_gameplay_active(false)
+	if title_menu != null and title_menu.has_signal("game_started"):
+		if not title_menu.game_started.is_connected(_on_game_started):
+			title_menu.game_started.connect(_on_game_started)
+	else:
+		_begin_gameplay()
+
+
+func _on_game_started() -> void:
+	_begin_gameplay()
+
+
+func _set_gameplay_active(active: bool) -> void:
+	if enemies_root != null:
+		enemies_root.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+	if player_node != null and player_node.has_method("set_controls_enabled"):
+		player_node.set_controls_enabled(active)
+
+
+func _begin_gameplay() -> void:
+	if _game_started:
+		return
+	_game_started = true
+	_set_gameplay_active(true)
+
+
+func _on_player_destroyed() -> void:
+	_player_lost = true
+
+
+func add_score(points: int) -> void:
+	if points <= 0:
+		return
+	score += points
+	score_changed.emit(score)
 
 
 func _process(delta: float) -> void:
+	if _player_lost or not _game_started:
+		return
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		if enemies_root.get_child_count() < max_active_enemies:
@@ -99,5 +150,6 @@ func _spawn_one(pos: Vector3, spd: float, pattern: int, amp: float, hp: int) -> 
 	enemy.flight_pattern = pattern
 	enemy.wave_amplitude = amp
 	enemy.health = hp
+	enemy.score_value = 100 * hp
 	enemies_root.add_child(enemy)
 	enemy.global_position = pos

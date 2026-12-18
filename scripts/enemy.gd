@@ -11,6 +11,7 @@ enum FlightPattern { STRAIGHT, SINE_WAVE, SWOOP }
 @export var fire_interval_min: float = 1.6
 @export var fire_interval_max: float = 3.4
 @export var fire_chance: float = 0.65
+@export var score_value: int = 100
 
 var _time: float = 0.0
 var _base_y: float = 0.0
@@ -195,6 +196,8 @@ func die() -> void:
 	var root_parent := get_tree().current_scene if get_tree().current_scene else get_parent()
 	if root_parent:
 		ExplosionVFX.spawn(root_parent, global_position, randf_range(0.95, 1.3))
+		if root_parent.has_method("add_score"):
+			root_parent.add_score(score_value)
 	Sfx.play_explosion(self, false)
 	queue_free()
 

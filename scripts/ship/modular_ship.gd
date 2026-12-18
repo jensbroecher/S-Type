@@ -249,3 +249,142 @@ func randomize_ship() -> void:
 	engine_type = randi() % ShipEnginePart.Variant.size() as ShipEnginePart.Variant
 	weapon_type = randi() % ShipWeaponPart.Variant.size() as ShipWeaponPart.Variant
 	rebuild_ship()
+
+
+# ---------------------------------------------------------------------------
+# Crash / debris
+# ---------------------------------------------------------------------------
+
+## Tears a module (or single wing half) off the ship and hands it to physics as
+## a tumbling RigidBody3D. `kind` is one of: "weapons", "cockpit", "wing_l",
+## "wing_r", "wings", "engine", "hull". Returns the debris body (or null).
+func detach_for_debris(
+	kind: String,
+	debris_parent: Node,
+	inherit_velocity: Vector3,
+	impulse: Vector3,
+	spin: Vector3
+) -> RigidBody3D:
+	if debris_parent == null:
+		return null
+
+	var nodes: Array[Node3D] = []
+	match kind:
+		"weapons":
+			if is_instance_valid(_weapon_part):
+				nodes.append(_weapon_part)
+		"cockpit":
+			if is_instance_valid(_cockpit_part):
+				nodes.append(_cockpit_part)
+		"engine":
+			if is_instance_valid(_engine_part):
+				nodes.append(_engine_part)
+		"hull":
+			if is_instance_valid(_hull_part):
+				nodes.append(_hull_part)
+		"wings":
+			if is_instance_valid(_wing_part):
+				nodes.append(_wing_part)
+		"wing_l":
+			_collect_wing_side("_L", nodes)
+		"wing_r":
+			_collect_wing_side("_R", nodes)
+	if nodes.is_empty():
+		return null
+
+	# Record world transforms and visual bounds before reparenting anything.
+	var world_xforms: Array[Transform3D] = []
+	var bounds := AABB()
+	var has_bounds := false
+	for n in nodes:
+		world_xforms.append(n.global_transform)
+		var parent_xf := Transform3D.IDENTITY
+		var p := n.get_parent()
+		if p is Node3D:
+			parent_xf = (p as Node3D).global_transform
+		var box: AABB = _local_mesh_aabb(n, parent_xf)
+		if box.size != Vector3.ZERO:
+			bounds = box if not has_bounds else bounds.merge(box)
+			has_bounds = true
+	var center: Vector3 = bounds.get_center() if has_bounds else world_xforms[0].origin
+
+	var body := RigidBody3D.new()
+	body.name = "ShipDebris_" + kind
+	body.mass = 2.5
+	body.gravity_scale = 1.0
+	body.linear_damp = 0.08
+	body.angular_damp = 0.2
+	body.can_sleep = false
+	body.collision_layer = 0
+	body.collision_mask = 0
+	body.add_to_group("ship_debris")
+
+	if has_bounds:
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(
+			maxf(bounds.size.x, 0.4),
+			maxf(bounds.size.y, 0.4),
+			maxf(bounds.size.z, 0.4)
+		)
+		var col := CollisionShape3D.new()
+		col.shape = shape
+		col.position = bounds.get_center() - center
+		body.add_child(col)
+
+	debris_parent.add_child(body)
+	body.global_transform = Transform3D(Basis.IDENTITY, center)
+
+	for i in range(nodes.size()):
+		var n: Node3D = nodes[i]
+		var parent := n.get_parent()
+		if parent:
+			parent.remove_child(n)
+		body.add_child(n)
+		n.global_transform = world_xforms[i]
+
+	body.linear_velocity = inherit_velocity + impulse
+	body.angular_velocity = spin
+
+	# Drop references so ship systems stop touching detached modules.
+	match kind:
+		"weapons":
+			_weapon_part = null
+		"cockpit":
+			_cockpit_part = null
+		"engine":
+			_engine_part = null
+		"hull":
+			_hull_part = null
+	return body
+
+
+func _collect_wing_side(suffix: String, out_nodes: Array[Node3D]) -> void:
+	if not is_instance_valid(_wing_part):
+		return
+	for child in _wing_part.get_children():
+		if child is Node3D and String(child.name).ends_with(suffix):
+			out_nodes.append(child as Node3D)
+
+
+## World-space AABB of every MeshInstance3D under `node`.
+func _local_mesh_aabb(node: Node, parent_xform: Transform3D) -> AABB:
+	var xf: Transform3D = parent_xform
+	if node is Node3D:
+		xf = parent_xform * (node as Node3D).transform
+
+	var combined := AABB()
+	var has_any := false
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		combined = xf * mi.get_aabb()
+		has_any = true
+
+	for child in node.get_children():
+		var sub: AABB = _local_mesh_aabb(child, xf)
+		if sub.size != Vector3.ZERO:
+			if has_any:
+				combined = combined.merge(sub)
+			else:
+				combined = sub
+				has_any = true
+	return combined
