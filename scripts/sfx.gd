@@ -12,6 +12,18 @@ static var _explosion_wav: AudioStreamWAV
 static var _engine_hum_wav: AudioStreamWAV
 static var _engine_wash_wav: AudioStreamWAV
 static var _charge_loop_wav: AudioStreamWAV
+static var _missile_detach_wav: AudioStreamWAV
+static var _missile_ignite_wav: AudioStreamWAV
+
+
+static func play_missile_detach(host: Node) -> void:
+	_ensure_sounds()
+	_play(host, _missile_detach_wav, -8.0, randf_range(0.95, 1.06))
+
+
+static func play_missile_ignite(host: Node) -> void:
+	_ensure_sounds()
+	_play(host, _missile_ignite_wav, -7.5, randf_range(0.92, 1.08))
 
 
 static func get_engine_hum_stream() -> AudioStreamWAV:
@@ -80,6 +92,8 @@ static func _ensure_sounds() -> void:
 	_engine_hum_wav = _synth_engine_hum()
 	_engine_wash_wav = _synth_engine_wash()
 	_charge_loop_wav = _synth_charge_loop()
+	_missile_detach_wav = _synth_missile_detach()
+	_missile_ignite_wav = _synth_missile_ignite()
 
 
 static func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -305,3 +319,49 @@ static func _synth_charge_loop() -> AudioStreamWAV:
 		var sig: float = f1 + f2 + f3 + f4
 		samples[i] = clampf(tanh(sig * 1.15), -1.0, 1.0)
 	return _make_wav(samples, true)
+
+
+static func _synth_missile_detach() -> AudioStreamWAV:
+	# Crisp mechanical rack-release thump + pneumatic hiss.
+	var duration := 0.14
+	var count := int(SAMPLE_RATE * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase := 0.0
+	var lp := 0.0
+	for i in range(count):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var u: float = t / duration
+		var freq: float = lerpf(320.0, 95.0, pow(u, 0.5))
+		phase += TAU * freq / float(SAMPLE_RATE)
+		var thump: float = sin(phase) * pow(1.0 - u, 2.5) * 0.6
+		var hiss: float = randf_range(-1.0, 1.0)
+		lp = lerpf(lp, hiss, 0.32)
+		var env: float = pow(1.0 - u, 1.4) * minf(t / 0.004, 1.0)
+		samples[i] = clampf((thump + lp * 0.42 * env) * 0.85, -1.0, 1.0)
+	return _make_wav(samples)
+
+
+static func _synth_missile_ignite() -> AudioStreamWAV:
+	# Punchy rocket-motor ignition pop + rising whoosh.
+	var duration := 0.36
+	var count := int(SAMPLE_RATE * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase := 0.0
+	var lp1 := 0.0
+	var lp2 := 0.0
+	for i in range(count):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var u: float = t / duration
+		var freq: float = lerpf(160.0, 520.0, pow(u, 0.7))
+		phase += TAU * freq / float(SAMPLE_RATE)
+		var white: float = randf_range(-1.0, 1.0)
+		var cutoff: float = lerpf(0.14, 0.42, u)
+		lp1 = lerpf(lp1, white, cutoff)
+		lp2 = lerpf(lp2, lp1, cutoff)
+		var pop: float = sin(phase) * pow(maxf(0.0, 1.0 - u * 3.5), 2.0) * 0.45
+		var env: float = minf(t / 0.015, 1.0) * pow(1.0 - u, 1.15)
+		var sig: float = pop + (lp2 * 1.35 + sin(phase) * 0.18) * env
+		samples[i] = clampf(tanh(sig * 1.2), -1.0, 1.0)
+	return _make_wav(samples)

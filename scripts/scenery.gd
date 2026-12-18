@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 		var mat: StandardMaterial3D = b["mat"]
 		if mat:
 			var pulse: float = 0.5 + 0.5 * sin(_time * float(b["speed"]) + float(b["phase"]))
-			mat.emission_energy_multiplier = lerpf(float(b["low"]), float(b["high"]), pow(pulse, 3.2))
+			mat.emission_energy_multiplier = lerpf(float(b["low"]), float(b["high"]), pow(pulse, 6.0))
 
 	for beam in _beams:
 		var pivot: Node3D = beam["node"]
@@ -400,10 +400,8 @@ func _make_far_tower(rng: RandomNumberGenerator, top_y: float, width: float) -> 
 		var sign_color: Color = _sign_color(rng)
 		_add_sign(tower, Vector2(sign_w, sign_h), Vector3(rng.randf_range(-0.28, 0.28) * width, top_y - sign_h * 0.5 - 2.0, depth * 0.5 + 0.07), 0.0, sign_color, Vector2(1, 4), 0.95, rng.randf() * 20.0)
 
-	if top_y > 10.0 and rng.randf() > 0.42:
-		var mast_h: float = rng.randf_range(2.4, 5.2)
-		_add_mast(tower, _structure_mat, Vector3(0.0, top_y, 0.0), mast_h, 0.16)
-		_add_beacon(tower, Vector3(0.0, top_y + mast_h + 0.12, 0.0), rng.randf_range(0.18, 0.28), _beacon_color(rng), rng.randf_range(2.0, 3.4))
+	if top_y > 2.0 and rng.randf() > 0.55:
+		_add_beacon(tower, Vector3(rng.randf_range(-0.32, 0.32) * width, top_y + 0.22, depth * 0.36), rng.randf_range(0.18, 0.28), _beacon_color(rng), rng.randf_range(2.4, 3.8))
 
 	return tower
 
@@ -493,12 +491,11 @@ func _build_stepped_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: floa
 		_add_block(tower, Vector3(width * 1.18, 0.45, depth * 1.06), Vector3(0.0, by, 0.0), _structure_mat)
 		_add_block(tower, Vector3(width * 1.10, 0.08, 0.06), Vector3(0.0, by + 0.27, depth * 0.55), amber)
 
-	# Rooftop mechanical blocks, mast, beacons.
+	# Rooftop mechanical blocks and blinking warning lights.
 	_add_block(tower, Vector3(width * 0.42, 1.2, depth * 0.42), Vector3(width * 0.18, top_y - 0.3, 0.0), _structure_alt_mat)
 	_add_block(tower, Vector3(width * 0.20, 1.5, depth * 0.24), Vector3(-width * 0.18, top_y + 0.4, 0.0), _structure_mat)
-	var mast_h: float = rng.randf_range(4.0, 7.5)
-	_add_mast(tower, _structure_mat, Vector3(0.0, top_y + 1.0, 0.0), mast_h, 0.22)
-	_add_beacon(tower, Vector3(0.0, top_y + 1.0 + mast_h + 0.15, 0.0), 0.30, _beacon_color(rng), 4.0)
+	for side in [-1.0, 1.0]:
+		_add_beacon(tower, Vector3(side * width * 0.20, top_y + 0.35, depth * 0.24), 0.26, _beacon_color(rng), 4.2)
 
 	# Giant angled support buttresses descending into the cloud sea.
 	var front_leg_z: float = depth * 0.34
@@ -536,10 +533,8 @@ func _build_broadcast_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: fl
 	_add_block(tower, Vector3(width * 0.52, spire_h * 0.38, depth * 0.50), Vector3(0.0, deck_y + cupola_h + spire_h * 0.19 + 0.3, 0.0), _tower_mid)
 	for side in [-1.0, 1.0]:
 		_add_strut(tower, Vector3(side * width * 0.42, deck_y + 0.2, 0.0), Vector3(side * width * 0.08, deck_y + cupola_h + 0.4, 0.0), 0.18, _structure_alt_mat)
-		_add_mast(tower, _structure_mat, Vector3(side * width * 0.30, deck_y + 0.6, 0.0), rng.randf_range(3.0, 5.2), 0.12)
-		_add_beacon(tower, Vector3(side * width * 0.30, deck_y + rng.randf_range(3.8, 5.8), 0.0), 0.22, Color(1.0, 0.14, 0.20), 4.5)
-	_add_mast(tower, _structure_mat, Vector3(0.0, top_y, 0.0), rng.randf_range(5.0, 9.0), 0.18)
-	_add_beacon(tower, Vector3(0.0, top_y + 8.6, 0.0), 0.30, _beacon_color(rng), 5.0)
+		_add_beacon(tower, Vector3(side * width * 0.34, deck_y + 0.52, depth * 0.38), 0.22, Color(1.0, 0.14, 0.20), 4.5)
+	_add_beacon(tower, Vector3(0.0, top_y + 0.35, 0.0), 0.28, _beacon_color(rng), 5.0)
 
 	# Vertical ad tower wraparound.
 	var front: float = depth * 0.68
@@ -570,8 +565,7 @@ func _build_twin_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: float, 
 		# Setback crown and vertical light spines.
 		_add_block(tower, Vector3(pylon_w * 0.70, ph * 0.20, depth * 0.72), Vector3(side * gap * 0.54, base_y + ph * 0.88, 0.0), _tower_near)
 		_add_block(tower, Vector3(0.11, ph * 0.56, 0.07), Vector3(side * gap * 0.54, base_y + ph * 0.52, depth * 0.5 + 0.05), _neon_near["cyan" if side < 0.0 else "magenta"])
-		_add_mast(tower, _structure_mat, Vector3(side * gap * 0.54, base_y + ph, 0.0), rng.randf_range(4.0, 7.0), 0.18)
-		_add_beacon(tower, Vector3(side * gap * 0.54, base_y + ph + 7.0, 0.0), 0.26, Color(1.0, 0.16, 0.22), 4.5)
+		_add_beacon(tower, Vector3(side * gap * 0.54, base_y + ph + 0.24, depth * 0.28), 0.25, Color(1.0, 0.16, 0.22), 4.5)
 
 	# Interlinked skybridges with bright undersides.
 	for k in range(3):
@@ -622,12 +616,11 @@ func _build_slab_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: float, 
 	_add_block(tower, Vector3(0.16, board_h, 0.08), Vector3(-board_w * 0.5 - 0.16, board_y, depth * 0.5 + 0.06), _neon_near["cyan"])
 	_add_block(tower, Vector3(0.16, board_h, 0.08), Vector3(board_w * 0.5 + 0.16, board_y, depth * 0.5 + 0.06), _neon_near["cyan"])
 
-	# Rooftop garden deck and communications.
+	# Rooftop garden deck and blinking corner beacons.
 	_add_block(tower, Vector3(width * 0.86, 0.14, 0.06), Vector3(0.0, slab_top - 0.5, depth * 0.5 + 0.04), _neon_near["amber"])
 	_add_block(tower, Vector3(width * 0.36, 1.5, depth * 0.36), Vector3(-width * 0.22, slab_top + 0.75, 0.0), _structure_alt_mat)
-	for i in range(2):
-		_add_mast(tower, _structure_mat, Vector3(width * (0.18 - 0.12 * float(i)), slab_top, depth * (0.12 - 0.24 * float(i))), rng.randf_range(2.5, 5.0), 0.14)
-	_add_beacon(tower, Vector3(0.0, top_y + 1.2, 0.0), 0.28, _beacon_color(rng), 4.0)
+	for side in [-1.0, 1.0]:
+		_add_beacon(tower, Vector3(side * width * 0.30, slab_top + 2.65, depth * 0.30), 0.26, _beacon_color(rng), 4.2)
 
 
 func _build_low_megablock(tower: Node3D, rng: RandomNumberGenerator, top_y: float, width: float) -> void:
@@ -640,8 +633,7 @@ func _build_low_megablock(tower: Node3D, rng: RandomNumberGenerator, top_y: floa
 	var sign_h: float = 5.0
 	_add_sign(tower, Vector2(sign_h * 0.9, sign_h), Vector3(width * 0.18, base_y + podium_h + 5.0, depth * 0.5 + 0.06), 0.0, _sign_color(rng), Vector2(2, 2), 1.4, rng.randf() * 70.0)
 	_add_block(tower, Vector3(width * 0.5, 1.2, depth * 0.4), Vector3(-width * 0.15, top_y + 0.3, 0.0), _structure_alt_mat)
-	_add_mast(tower, _structure_mat, Vector3(width * 0.18, top_y, 0.0), 3.8, 0.13)
-	_add_beacon(tower, Vector3(width * 0.18, top_y + 4.0, 0.0), 0.22, Color(1.0, 0.16, 0.22), 3.5)
+	_add_beacon(tower, Vector3(width * 0.22, top_y + 0.22, depth * 0.34), 0.22, Color(1.0, 0.16, 0.22), 3.8)
 
 
 # ---------------------------------------------------------------------------
@@ -748,13 +740,10 @@ func _make_mid_tower(rng: RandomNumberGenerator, top_y: float, width: float) -> 
 		var sign_w: float = sign_h * rng.randf_range(0.28, 0.55)
 		_add_sign(tower, Vector2(sign_w, sign_h), Vector3(rng.randf_range(-0.24, 0.24) * width, top_y - sign_h * 0.55 - 1.4, front), 0.0, _sign_color(rng), Vector2(1, 3), 1.1, rng.randf() * 80.0)
 
-	# Rooftop machinery and antenna.
+	# Rooftop machinery and occasional blinking warning light.
 	_add_block(tower, Vector3(width * rng.randf_range(0.28, 0.48), 0.8, depth * 0.36), Vector3(rng.randf_range(-0.18, 0.18) * width, top_y + 0.3, 0.0), _structure_alt_mat)
-	if rng.randf() > 0.35:
-		var mast_h: float = rng.randf_range(2.2, 4.8)
-		_add_mast(tower, _structure_mat, Vector3(rng.randf_range(-0.25, 0.25) * width, top_y + 0.6, 0.0), mast_h, 0.12)
-		if rng.randf() > 0.3:
-			_add_beacon(tower, Vector3(0.0, top_y + 0.6 + mast_h, 0.0), 0.18, _beacon_color(rng), 2.6)
+	if rng.randf() > 0.52:
+		_add_beacon(tower, Vector3(rng.randf_range(-0.34, 0.34) * width, top_y + 0.22, depth * 0.38), 0.20, _beacon_color(rng), 3.2)
 
 	# A handful of deep facade returns / AC ledges.
 	if rng.randf() > 0.40:
@@ -777,17 +766,19 @@ func _add_highways(rng: RandomNumberGenerator) -> void:
 	_add_highway(rng, -10.5, -14.0, 0.86, 42.0, 2.6, Color(0.30, 0.68, 1.0), 22, -2.0)
 
 
-func _add_highway(rng: RandomNumberGenerator, z: float, y: float, factor: float, margin: float, deck_depth: float, glow_color: Color, vehicles: int, tilt_deg: float = 0.0) -> void:
+func _add_highway(rng: RandomNumberGenerator, z: float, y: float, factor: float, _margin: float, deck_depth: float, glow_color: Color, vehicles: int, tilt_deg: float = 0.0) -> void:
 	var half: float = _half_width_at(z)
-	var span: float = 2.0 * (half + margin)
-	var deck_len: float = span + 48.0
+	var pillar_step: float = 20.0
+	var pillar_count: int = int(ceil((2.0 * half + 80.0) / pillar_step))
+	var pillar_span: float = float(pillar_count) * pillar_step
+	var deck_len: float = pillar_span + 24.0
+	var scroll_speed: float = base_scroll_speed * factor * maxf(_cam_z - z, 1.0) / _cam_z
 
+	# Anchor the continuous road deck at X = 0 spanning well past both screen edges
+	# so the tilted highway never exposes an end or jumps vertically when looping.
 	var group := Node3D.new()
 	group.name = "ElevatedHighway"
-	group.position = Vector3(rng.randf_range(-10.0, 10.0), y, z)
-	# A subtle banked tilt gives the deck diagonal perspective as it snakes across
-	# the skyline, while staying safely inside its reserved Z canyon (the height
-	# change across the span stays well inside the canyon's free space).
+	group.position = Vector3(0.0, y, z)
 	group.rotation_degrees.z = tilt_deg
 
 	# Dark road bed with guard rails, subtle lane dividers, glowing edge strips,
@@ -802,20 +793,38 @@ func _add_highway(rng: RandomNumberGenerator, z: float, y: float, factor: float,
 	for side in [-1.0, 1.0]:
 		_add_block(group, Vector3(deck_len, 0.46, 0.12), Vector3(0.0, 0.52, side * (deck_depth * 0.50 - 0.16)), _structure_alt_mat)
 
-	var pillar_step: float = 20.0
-	var pillar_count: int = int(deck_len / pillar_step)
+	# Scroll each pillar bay individually along the tilted deck's local X axis,
+	# wrapping well off-screen with exact spacing so the highway loops seamlessly.
+	var strip_mat := _make_emissive(glow_color, 1.6)
+	var start_offset: float = rng.randf_range(0.0, pillar_step)
 	for p in range(pillar_count):
-		var px: float = -deck_len * 0.5 + pillar_step * (float(p) + 0.5)
-		_add_block(group, Vector3(0.46, 14.0, 0.46), Vector3(px, -7.6, 0.0), _structure_alt_mat)
-		_add_block(group, Vector3(1.9, 0.30, deck_depth * 0.82), Vector3(px, -0.80, 0.0), _structure_alt_mat)
-		_add_strut(group, Vector3(px - 2.2, -13.5, 0.0), Vector3(px, -1.4, 0.0), 0.18, _structure_alt_mat)
-		_add_strut(group, Vector3(px + 2.2, -13.5, 0.0), Vector3(px, -1.4, 0.0), 0.18, _structure_alt_mat)
-		_add_beacon(group, Vector3(px, -0.65, deck_depth * 0.42), 0.11, Color(1.0, 0.35, 0.16), 2.2)
+		var px: float = -pillar_span * 0.5 + pillar_step * (float(p) + 0.5) + start_offset
+		if px > pillar_span * 0.5:
+			px -= pillar_span
+		var bay := Node3D.new()
+		bay.name = "HighwayPillar_" + str(p)
+		bay.position = Vector3(px, 0.0, 0.0)
+		_add_block(bay, Vector3(0.46, 14.0, 0.46), Vector3(0.0, -7.6, 0.0), _structure_alt_mat)
+		_add_block(bay, Vector3(1.9, 0.30, deck_depth * 0.82), Vector3(0.0, -0.80, 0.0), _structure_alt_mat)
+		_add_strut(bay, Vector3(-2.2, -13.5, 0.0), Vector3(0.0, -1.4, 0.0), 0.18, _structure_alt_mat)
+		_add_strut(bay, Vector3(2.2, -13.5, 0.0), Vector3(0.0, -1.4, 0.0), 0.18, _structure_alt_mat)
+		_add_beacon(bay, Vector3(0.0, -0.65, deck_depth * 0.42), 0.11, Color(1.0, 0.35, 0.16), 2.2)
 		if p % 3 == 1:
-			_add_block(group, Vector3(deck_len / float(pillar_count) * 0.55, 0.07, 0.07), Vector3(px + 2.4, 0.18, deck_depth * 0.5 + 0.04), _make_emissive(glow_color, 1.6))
+			_add_block(bay, Vector3(pillar_step * 0.55, 0.07, 0.07), Vector3(2.4, 0.18, deck_depth * 0.5 + 0.04), strip_mat)
+		group.add_child(bay)
+		_scroll_items.append({
+			"node": bay,
+			"speed": scroll_speed,
+			"left": -pillar_span * 0.5,
+			"right": pillar_span * 0.5,
+			"span": pillar_span,
+			"bob": 0.0,
+			"freq": 0.0,
+			"phase": 0.0,
+			"base_y": 0.0,
+		})
 
 	add_child(group)
-	_scroll(group, factor, margin)
 
 	# Lane traffic: small emissive vehicle dashes, moving in opposite directions.
 	var lane_offsets := [-deck_depth * 0.24, 0.0, deck_depth * 0.24]
@@ -871,11 +880,11 @@ func _make_low_block(rng: RandomNumberGenerator, top_y: float, width: float) -> 
 	_add_block(tower, Vector3(width, top_y - base_y, depth), Vector3(0.0, base_y + (top_y - base_y) * 0.5, 0.0), _tower_near)
 	_add_block(tower, Vector3(width * 1.10, 0.5, depth * 1.08), Vector3(0.0, top_y, 0.0), _structure_alt_mat)
 
-	# Rooftop clutter: AC blocks, antenna, neon rim, occasional billboard.
+	# Rooftop clutter: AC blocks, occasional blinking beacon, neon rim, occasional billboard.
 	for k in range(rng.randi_range(1, 3)):
 		_add_block(tower, Vector3(rng.randf_range(0.6, 1.6), rng.randf_range(0.4, 0.9), rng.randf_range(0.5, 1.2)), Vector3(rng.randf_range(-0.35, 0.35) * width, top_y + 0.55, rng.randf_range(-0.25, 0.25) * depth), _structure_alt_mat)
-	if rng.randf() > 0.45:
-		_add_mast(tower, _structure_mat, Vector3(rng.randf_range(-0.35, 0.35) * width, top_y + 0.5, 0.0), rng.randf_range(1.8, 4.0), 0.10)
+	if rng.randf() > 0.58:
+		_add_beacon(tower, Vector3(rng.randf_range(-0.36, 0.36) * width, top_y + 0.38, depth * 0.42), 0.18, _beacon_color(rng), 3.4)
 	if rng.randf() > 0.40:
 		_add_sign(tower, Vector2(rng.randf_range(1.0, 2.2), rng.randf_range(1.8, 3.2)), Vector3(rng.randf_range(-0.28, 0.28) * width, top_y + 1.4, depth * 0.5 + 0.06), 0.0, _sign_color(rng), Vector2(2, 2), 1.2, rng.randf() * 90.0)
 	if rng.randf() > 0.35:
@@ -921,12 +930,11 @@ func _make_foreground_tower(rng: RandomNumberGenerator, top_y: float, width: flo
 	_add_block(tower, Vector3(sign_w + 0.45, 0.10, 0.07), Vector3(sign_x, sign_y + sign_h * 0.5 + 0.15, depth * 0.5 + 0.07), _neon_near[_pick_neon(rng)])
 	_add_block(tower, Vector3(sign_w + 0.45, 0.10, 0.07), Vector3(sign_x, sign_y - sign_h * 0.5 - 0.15, depth * 0.5 + 0.07), _neon_near["cyan"])
 
-	# Rooftop industrial silhouettes and beacons.
+	# Rooftop industrial silhouettes and occasional blinking corner light.
 	for k in range(rng.randi_range(2, 4)):
 		_add_block(tower, Vector3(rng.randf_range(1.4, 3.0), rng.randf_range(0.8, 1.8), rng.randf_range(1.0, 2.2)), Vector3(rng.randf_range(-0.3, 0.3) * width, top_y + 1.8, rng.randf_range(-0.2, 0.2) * depth), _structure_alt_mat)
-	var mast_h: float = rng.randf_range(3.0, 6.0)
-	_add_mast(tower, _structure_mat, Vector3(-width * 0.32, top_y + 0.6, 0.0), mast_h, 0.16)
-	_add_beacon(tower, Vector3(-width * 0.32, top_y + 0.6 + mast_h, 0.0), 0.26, Color(1.0, 0.16, 0.22), 4.0)
+	if rng.randf() > 0.45:
+		_add_beacon(tower, Vector3(-width * 0.34, top_y + 0.45, depth * 0.42), 0.24, Color(1.0, 0.16, 0.22), 4.2)
 	return tower
 
 
@@ -1111,9 +1119,9 @@ func _add_beacon(parent: Node3D, pos: Vector3, radius: float, color: Color, base
 	_beacons.append({
 		"mat": mat,
 		"phase": randf() * TAU,
-		"speed": randf_range(1.4, 2.8),
-		"low": 0.6,
-		"high": base_energy * 1.7,
+		"speed": randf_range(1.6, 3.2),
+		"low": 0.06,
+		"high": base_energy * 2.0,
 	})
 
 

@@ -5,6 +5,7 @@ extends CharacterBody3D
 @export var deceleration: float = 130.0
 @export var bullet_scene: PackedScene = preload("res://scenes/bullet.tscn")
 @export var charged_bullet_scene: PackedScene = preload("res://scenes/charged_bullet.tscn")
+const HomingMissileScript := preload("res://scripts/homing_missile.gd")
 
 @onready var muzzle = $Muzzle
 @onready var ship: ModularShip = $ModularShip
@@ -18,6 +19,8 @@ var _engine_hum_player: AudioStreamPlayer
 var _engine_wash_player: AudioStreamPlayer
 var _charge_audio_player: AudioStreamPlayer
 var _hit_invuln_timer: float = 0.0
+var _missile_cooldown: float = 0.0
+const MISSILE_COOLDOWN_TIME := 0.55
 
 
 func _ready() -> void:
@@ -212,9 +215,48 @@ func _process(delta: float) -> void:
 		ship.set_charge_ratio(0.0)
 		_update_charge_audio(0.0, false)
 
+	if _missile_cooldown > 0.0:
+		_missile_cooldown = maxf(_missile_cooldown - delta, 0.0)
+	if Input.is_action_just_pressed("fire_missile") and _missile_cooldown <= 0.0:
+		_missile_cooldown = MISSILE_COOLDOWN_TIME
+		fire_homing_missiles()
+
 	if _hit_invuln_timer > 0.0:
 		_hit_invuln_timer = maxf(_hit_invuln_timer - delta, 0.0)
 		ship.visible = _hit_invuln_timer <= 0.0 or int(floor(_hit_invuln_timer * 24.0)) % 2 == 0
+
+
+func fire_homing_missiles() -> void:
+	Sfx.play_missile_detach(self)
+	var parent := get_parent()
+	if parent == null:
+		return
+
+	# Pick up to two distinct enemies so upper & lower missiles split targets when possible.
+	var candidates: Array[Node3D] = []
+	var enemies := parent.get_node_or_null("Enemies")
+	if enemies != null:
+		for child in enemies.get_children():
+			if child is Node3D and is_instance_valid(child):
+				var e := child as Node3D
+				if e.global_position.x > -40.0 and e.global_position.x < 46.0:
+					candidates.append(e)
+		candidates.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+			return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position)
+		)
+
+	var sides: Array[float] = [1.0, -1.0]
+	for i in range(sides.size()):
+		var side: float = sides[i]
+		var missile = HomingMissileScript.new()
+		missile.launch_side = side
+		missile.initial_velocity = velocity
+		if i < candidates.size():
+			missile.preferred_target = candidates[i]
+		elif not candidates.is_empty():
+			missile.preferred_target = candidates[0]
+		parent.add_child(missile)
+		missile.global_position = Vector3(global_position.x - 0.15, global_position.y + side * 0.45, 0.0)
 
 
 func take_hit(_amount: int = 1) -> void:

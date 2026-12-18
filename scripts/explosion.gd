@@ -19,6 +19,7 @@ const DURATION := 1.75
 
 var _age: float = 0.0
 var _scale_mult: float = 1.0
+var _white_mode: bool = false
 
 var _fireballs: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
@@ -32,6 +33,19 @@ var _flash_color_cool: Color = Color(1.0, 0.42, 0.14)
 static func spawn(parent: Node, world_pos: Vector3, scale_mult: float = 1.0) -> ExplosionVFX:
 	var fx := ExplosionVFX.new()
 	fx._scale_mult = scale_mult
+	parent.add_child(fx)
+	fx.global_position = world_pos
+	return fx
+
+
+static func spawn_white(parent: Node, world_pos: Vector3, scale_mult: float = 1.5) -> ExplosionVFX:
+	var fx := ExplosionVFX.new()
+	fx._scale_mult = scale_mult
+	fx._white_mode = true
+	fx._flash_energy = 26.0
+	fx._flash_duration = 0.45
+	fx._flash_color_hot = Color(1.0, 1.0, 1.0)
+	fx._flash_color_cool = Color(0.82, 0.90, 1.0)
 	parent.add_child(fx)
 	fx.global_position = world_pos
 	return fx
@@ -64,7 +78,12 @@ func _add_fireball(size: float, life: float, delay: float, intensity: float, rol
 	mat.shader = FIREBALL_SHADER
 	mat.set_shader_parameter("seed", randf() * 20.0)
 	mat.set_shader_parameter("intensity", intensity)
-	if hot_flash:
+	if _white_mode:
+		mat.set_shader_parameter("core_color", Color(1.0, 1.0, 1.0))
+		mat.set_shader_parameter("mid_color", Color(0.95, 0.98, 1.0))
+		mat.set_shader_parameter("edge_color", Color(0.76, 0.86, 1.0))
+		mat.set_shader_parameter("intensity", intensity * 1.35)
+	elif hot_flash:
 		mat.set_shader_parameter("core_color", Color(1.0, 0.98, 0.92))
 		mat.set_shader_parameter("mid_color", Color(1.0, 0.80, 0.48))
 		mat.set_shader_parameter("edge_color", Color(1.0, 0.42, 0.14))
@@ -92,7 +111,12 @@ func _add_ring(size: float, life: float, delay: float, intensity: float, roll_de
 	var mat := ShaderMaterial.new()
 	mat.shader = RING_SHADER
 	mat.set_shader_parameter("seed", randf() * 30.0)
-	mat.set_shader_parameter("intensity", intensity)
+	if _white_mode:
+		mat.set_shader_parameter("ring_color", Color(0.92, 0.96, 1.0))
+		mat.set_shader_parameter("hot_color", Color(1.0, 1.0, 1.0))
+		mat.set_shader_parameter("intensity", intensity * 2.1)
+	else:
+		mat.set_shader_parameter("intensity", intensity)
 	mat.render_priority = 2
 
 	var quad := QuadMesh.new()
@@ -171,6 +195,12 @@ func _build_fire_puffs() -> void:
 		[Vector2(0.0, 0.35), Vector2(0.32, 1.0), Vector2(1.0, 0.55)],
 		[0.0, 0.16, 0.42, 0.72, 1.0],
 		[
+			Color(1.0, 1.0, 1.0, 1.0),
+			Color(0.96, 0.98, 1.0, 1.0),
+			Color(0.84, 0.92, 1.0, 0.85),
+			Color(0.62, 0.74, 0.92, 0.36),
+			Color(0.42, 0.52, 0.72, 0.0),
+		] if _white_mode else [
 			Color(1.0, 0.97, 0.86, 1.0),
 			Color(1.0, 0.82, 0.42, 1.0),
 			Color(1.0, 0.48, 0.14, 0.88),
@@ -202,6 +232,12 @@ func _build_sparks() -> void:
 		[Vector2(0.0, 1.0), Vector2(0.55, 0.78), Vector2(1.0, 0.12)],
 		[0.0, 0.18, 0.48, 0.78, 1.0],
 		[
+			Color(1.0, 1.0, 1.0, 1.0),
+			Color(0.94, 0.97, 1.0, 1.0),
+			Color(0.80, 0.90, 1.0, 0.90),
+			Color(0.55, 0.68, 0.88, 0.45),
+			Color(0.35, 0.45, 0.65, 0.0),
+		] if _white_mode else [
 			Color(1.0, 0.98, 0.88, 1.0),
 			Color(1.0, 0.84, 0.42, 1.0),
 			Color(1.0, 0.46, 0.14, 0.92),
@@ -232,6 +268,12 @@ func _build_smoke() -> void:
 		[Vector2(0.0, 0.32), Vector2(0.30, 0.82), Vector2(1.0, 1.38)],
 		[0.0, 0.10, 0.38, 0.72, 1.0],
 		[
+			Color(0.92, 0.95, 1.0, 0.82),
+			Color(0.75, 0.80, 0.88, 0.68),
+			Color(0.52, 0.58, 0.68, 0.48),
+			Color(0.34, 0.38, 0.48, 0.24),
+			Color(0.22, 0.25, 0.34, 0.0),
+		] if _white_mode else [
 			Color(0.74, 0.44, 0.26, 0.90),
 			Color(0.36, 0.27, 0.28, 0.82),
 			Color(0.20, 0.19, 0.28, 0.66),
