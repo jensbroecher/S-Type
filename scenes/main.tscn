@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/camera_follow.gd" id="8_cam"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="9_hud"]
 [ext_resource type="Script" path="res://scripts/title_menu.gd" id="10_menu"]
+[ext_resource type="Script" path="res://scripts/topdown_terrain.gd" id="11_terrain"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("5_sky")
@@ -16,7 +17,7 @@ shader_parameter/zenith_color = Color(0.005, 0.01, 0.028, 1)
 shader_parameter/upper_color = Color(0.018, 0.032, 0.078, 1)
 shader_parameter/cloud_dark = Color(0.014, 0.024, 0.056, 1)
 shader_parameter/cloud_lit = Color(0.19, 0.27, 0.45, 1)
-shader_parameter/horizon_magenta = Color(0.4, 0.1, 0.36, 1)
+shader_parameter/horizon_magenta = Color(0.33, 0.13, 0.30, 1)
 shader_parameter/horizon_violet = Color(0.11, 0.1, 0.33, 1)
 shader_parameter/horizon_cyan = Color(0.06, 0.29, 0.43, 1)
 shader_parameter/abyss_color = Color(0.012, 0.02, 0.046, 1)
@@ -44,8 +45,8 @@ ssao_power = 1.5
 ssao_detail = 0.5
 ssao_light_affect = 0.15
 glow_enabled = true
-glow_intensity = 1.05
-glow_strength = 1.08
+glow_intensity = 0.9
+glow_strength = 0.95
 glow_bloom = 0.18
 glow_blend_mode = 1
 glow_hdr_threshold = 0.98
@@ -64,7 +65,7 @@ fog_depth_end = 200.0
 adjustment_enabled = true
 adjustment_brightness = 0.98
 adjustment_contrast = 1.1
-adjustment_saturation = 1.0
+adjustment_saturation = 0.78
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
 shader = ExtResource("6_vignette")
@@ -118,6 +119,9 @@ script = ExtResource("8_cam")
 
 [node name="CloudScenery" type="Node3D" parent="."]
 script = ExtResource("4_scenery")
+
+[node name="TopDownTerrain" type="Node3D" parent="."]
+script = ExtResource("11_terrain")
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0, 0)

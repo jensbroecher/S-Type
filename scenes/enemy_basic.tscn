@@ -10,7 +10,7 @@ material = SubResource("StandardMaterial3D_1")
 size = Vector3(1.5, 1.5, 1.5)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
-size = Vector3(3.0, 1.6, 3.8)
+size = Vector3(3.0, 1.6, 12.0)
 
 [node name="EnemyBasic" type="Area3D"]
 script = ExtResource("1_script")

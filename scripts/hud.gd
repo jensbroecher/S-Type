@@ -21,6 +21,7 @@ var _main: Node = null
 
 var _boss: Node = null
 var _boss_box: VBoxContainer
+var _boss_name_label: Label
 var _boss_bar: ProgressBar
 var _boss_fill: StyleBoxFlat
 var _boss_track: StyleBoxFlat
@@ -41,6 +42,16 @@ var _game_over_box: VBoxContainer
 var _game_over_title: Label
 var _game_over_hint: Label
 var _game_over: bool = false
+
+## Stage-clear banner (shown when the final boss is defeated).
+var _clear_box: VBoxContainer
+var _clear_title: Label
+var _clear_hint: Label
+var _clear_time: float = -1.0
+
+## Phase banner (shown briefly when the game flips to top-down).
+var _phase_banner: Label
+var _phase_banner_time: float = -1.0
 var _game_over_time: float = 0.0
 
 var _displayed_shield: float = 100.0
@@ -65,6 +76,22 @@ func _resolve_player() -> void:
 			_player.destroyed.connect(_on_player_destroyed)
 	if _main == null or not is_instance_valid(_main):
 		_main = get_parent()
+	if _main != null and is_instance_valid(_main):
+		if _main.has_signal("phase_changed") and not _main.phase_changed.is_connected(_on_phase_changed):
+			_main.phase_changed.connect(_on_phase_changed)
+		if _main.has_signal("stage_cleared") and not _main.stage_cleared.is_connected(_on_stage_cleared):
+			_main.stage_cleared.connect(_on_stage_cleared)
+
+
+func _on_phase_changed(phase: int) -> void:
+	if phase == 2:
+		_phase_banner.visible = true
+		_phase_banner_time = 0.0
+
+
+func _on_stage_cleared() -> void:
+	_clear_time = 0.0
+	_clear_box.visible = true
 
 
 func _on_player_damaged(_amount: float) -> void:
@@ -78,7 +105,7 @@ func _on_player_destroyed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _game_over:
+	if not _game_over and _clear_time < 0.0:
 		return
 	if event.is_action_pressed("restart") or event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
@@ -183,8 +210,8 @@ func _build_ui() -> void:
 	boss_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_box.add_child(boss_header)
 
-	var boss_name := _make_label("DREADNOUGHT", 15, Color(1.0, 0.86, 0.90), 4)
-	boss_header.add_child(boss_name)
+	_boss_name_label = _make_label("DREADNOUGHT", 15, Color(1.0, 0.86, 0.90), 4)
+	boss_header.add_child(_boss_name_label)
 
 	var header_spacer := Control.new()
 	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,6 +301,45 @@ func _build_ui() -> void:
 	_game_over_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_game_over_box.add_child(_game_over_hint)
 
+	# ---- Stage-clear banner (top-center, hidden until the final boss falls) ----
+	_clear_box = VBoxContainer.new()
+	_clear_box.name = "StageClearBox"
+	_clear_box.anchor_left = 0.5
+	_clear_box.anchor_right = 0.5
+	_clear_box.anchor_top = 0.0
+	_clear_box.anchor_bottom = 0.0
+	_clear_box.offset_left = -320.0
+	_clear_box.offset_right = 320.0
+	_clear_box.offset_top = 96.0
+	_clear_box.offset_bottom = 190.0
+	_clear_box.add_theme_constant_override("separation", 2)
+	_clear_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clear_box.visible = false
+	root.add_child(_clear_box)
+
+	_clear_title = _make_label("STAGE CLEAR", 36, Color(0.45, 1.0, 0.72), 6)
+	_clear_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clear_box.add_child(_clear_title)
+
+	_clear_hint = _make_label("PRESS R TO FLY AGAIN", 16, Color(0.72, 0.92, 1.0), 4)
+	_clear_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clear_box.add_child(_clear_hint)
+
+	# ---- Phase banner (center, shown briefly on the top-down shift) ----
+	_phase_banner = _make_label("TOP-DOWN ALTITUDE", 26, Color(0.55, 0.92, 1.0), 6)
+	_phase_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_phase_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_phase_banner.anchor_left = 0.5
+	_phase_banner.anchor_right = 0.5
+	_phase_banner.anchor_top = 0.5
+	_phase_banner.anchor_bottom = 0.5
+	_phase_banner.offset_left = -340.0
+	_phase_banner.offset_right = 340.0
+	_phase_banner.offset_top = -64.0
+	_phase_banner.offset_bottom = -20.0
+	_phase_banner.visible = false
+	root.add_child(_phase_banner)
+
 
 func _make_label(text: String, font_size: int, color: Color, outline: int) -> Label:
 	var label := Label.new()
@@ -299,6 +365,7 @@ func _process(delta: float) -> void:
 	_update_score(delta)
 	_update_boss(delta)
 	_update_game_over(delta)
+	_update_banners(delta)
 
 
 func _update_boss(delta: float) -> void:
@@ -355,10 +422,16 @@ func _update_boss(delta: float) -> void:
 	var base_color: Color = BOSS_FILL_P2 if phase_two else BOSS_FILL_P1
 	_boss_fill.bg_color = base_color.lerp(Color(1.0, 1.0, 1.0, 1.0), _boss_hit_flash * 0.85)
 
+	# Boss identity: the dreadnought in phase 1, the Seraphim in phase 2.
+	var raw_name: Variant = _boss.get("boss_name")
+	var boss_display_name: String = String(raw_name) if raw_name != null else ("SERAPHIM CARRIER" if bool(_player.get("top_down")) else "DREADNOUGHT")
+	if _boss_name_label != null and _boss_name_label.text != boss_display_name:
+		_boss_name_label.text = boss_display_name
+
 	if phase_two:
 		var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
 		_boss_track.border_color = Color(1.0, 0.30, 0.62, 0.65).lerp(Color(1.0, 0.62, 0.22, 0.95), pulse)
-		_boss_phase_label.text = "PHASE II - REACTOR EXPOSED"
+		_boss_phase_label.text = "PHASE II - REACTOR EXPOSED" if boss_display_name == "DREADNOUGHT" else "PHASE II - SURGE PROTOCOL"
 		if _boss_phase_label.label_settings != null:
 			_boss_phase_label.label_settings.font_color = Color(1.0, 0.66, 0.30, 0.95).lerp(Color(1.0, 0.94, 0.82), pulse * 0.5)
 	else:
@@ -375,6 +448,39 @@ func _update_boss(delta: float) -> void:
 			for i in range(_boss_pips.size()):
 				var alive: bool = i < flag_list.size() and bool(flag_list[i])
 				_boss_pips[i].color = BOSS_PIP_ALIVE if alive else BOSS_PIP_DEAD
+
+
+func _update_banners(delta: float) -> void:
+	# Top-down phase banner: fades in, holds, fades out over ~2.8s.
+	if _phase_banner_time >= 0.0:
+		_phase_banner_time += delta
+		var t: float = _phase_banner_time
+		var alpha: float = 1.0
+		if t < 0.45:
+			alpha = t / 0.45
+		elif t > 2.2:
+			alpha = maxf(1.0 - (t - 2.2) / 0.6, 0.0)
+		if _phase_banner.label_settings != null:
+			var c: Color = _phase_banner.label_settings.font_color
+			c.a = alpha
+			_phase_banner.label_settings.font_color = c
+		if t >= 2.8:
+			_phase_banner.visible = false
+			_phase_banner_time = -1.0
+
+	# Stage-clear banner: fades in then gently breathes.
+	if _clear_time >= 0.0:
+		_clear_time += delta
+		var appear: float = clampf(_clear_time / 0.5, 0.0, 1.0)
+		var breath: float = 0.88 + 0.12 * sin(_clear_time * 2.6)
+		if _clear_title.label_settings != null:
+			var c2: Color = _clear_title.label_settings.font_color
+			c2.a = appear * breath
+			_clear_title.label_settings.font_color = c2
+		if _clear_hint.label_settings != null:
+			var c3: Color = _clear_hint.label_settings.font_color
+			c3.a = appear * (0.65 + 0.35 * absf(sin(_clear_time * 2.2)))
+			_clear_hint.label_settings.font_color = c3
 
 
 func _update_game_over(delta: float) -> void:

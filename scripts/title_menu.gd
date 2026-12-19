@@ -86,7 +86,7 @@ func _build_ui() -> void:
 	_build_title_view()
 	_build_options_view()
 
-	_hint_label = _make_label("WASD / ARROWS  MOVE      SPACE  FIRE      Q  MISSILES", 14, Color(0.62, 0.78, 0.92, 0.92), 4)
+	_hint_label = _make_label("WASD / ARROWS  MOVE      E / F  IN / OUT      SPACE  FIRE      Q  MISSILES", 14, Color(0.62, 0.78, 0.92, 0.92), 4)
 	_hint_label.name = "ControlsHint"
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_root.add_child(_hint_label)

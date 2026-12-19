@@ -39,6 +39,14 @@ var charge_time: float = 0.0
 var is_charging: bool = false
 var state: FlightState = FlightState.ALIVE
 var controls_enabled: bool = true
+## Current input direction (rebuilt each physics frame from the move axes).
+var direction: Vector3 = Vector3.ZERO
+## When true, the ship flies in the top-down plane: WASD becomes 2D flight on
+## the ground plane (X/Z), altitude locked, nose pointed up-screen (-Z).
+var top_down: bool = false
+## Set by main.gd at the phase transition; _topdown_blend 0..1 animates the
+## ship rotation into its top-down attitude (visual only, gameplay is instant).
+var _topdown_blend: float = 0.0
 const MAX_CHARGE_TIME := 1.5
 const MIN_CHARGE_TIME := 0.5
 
@@ -113,29 +121,45 @@ func _update_engine_audio(delta: float, vx_norm: float, vy_norm: float) -> void:
 	var k: float = 1.0 - exp(-7.5 * delta)
 	var maneuver: float = absf(vy_norm)
 
-	# Forward boost raises turbine pitch & power; flying backwards drops pitch into a lower drag rumble.
-	var target_hum_pitch: float = 1.0 + maneuver * 0.08
-	var target_hum_db: float = -16.0 + maneuver * 1.4
+	# Forward boost spools the turbine up; flying backwards drops it into a
+	# lower drag rumble. Pitch range kept narrow (±~15%) so the loop stays
+	# musical instead of chipmunking under boost.
+	var target_hum_pitch: float = 1.0 + maneuver * 0.04
+	var target_hum_db: float = -17.0 + maneuver * 1.0
 	if vx_norm >= 0.0:
-		target_hum_pitch += vx_norm * 0.48
-		target_hum_db += vx_norm * 6.5
+		target_hum_pitch += vx_norm * 0.16
+		target_hum_db += vx_norm * 4.5
 	else:
-		target_hum_pitch += vx_norm * 0.32
-		target_hum_db += vx_norm * 2.5
+		target_hum_pitch += vx_norm * 0.13
+		target_hum_db += vx_norm * 1.8
+	if top_down:
+		# In top-down the wash does the talking (forward flight = up-screen).
+		var fwd_norm: float = clampf(-velocity.z / maxf(speed, 1.0), -1.0, 1.0)
+		target_hum_pitch += fwd_norm * 0.07
+		target_hum_db += fwd_norm * 2.0
 
-	_engine_hum_player.pitch_scale = lerpf(_engine_hum_player.pitch_scale, clampf(target_hum_pitch, 0.58, 1.65), k)
+	_engine_hum_player.pitch_scale = lerpf(_engine_hum_player.pitch_scale, clampf(target_hum_pitch, 0.82, 1.22), k)
 	_engine_hum_player.volume_db = lerpf(_engine_hum_player.volume_db, target_hum_db, k)
 
 	# Secondary thruster wash: bright afterburner rush when flying faster, deeper retro-thruster wash when reversing.
 	var target_wash_pitch: float = 1.0
-	var target_wash_db: float = -30.0 + maneuver * 4.0
+	var target_wash_db: float = -30.0 + maneuver * 3.0
 	if vx_norm > 0.02:
-		target_wash_pitch = lerpf(1.12, 1.68, vx_norm)
-		target_wash_db = lerpf(-28.0, -12.5, vx_norm)
+		target_wash_pitch = lerpf(1.08, 1.32, vx_norm)
+		target_wash_db = lerpf(-27.0, -16.0, vx_norm)
 	elif vx_norm < -0.02:
 		var rev: float = -vx_norm
-		target_wash_pitch = lerpf(0.76, 0.54, rev)
-		target_wash_db = lerpf(-27.0, -13.5, rev)
+		target_wash_pitch = lerpf(0.86, 0.74, rev)
+		target_wash_db = lerpf(-27.0, -17.0, rev)
+	if top_down:
+		# Forward flight in top-down drives the afterburner wash instead.
+		var tfwd: float = clampf(-velocity.z / maxf(speed, 1.0), -1.0, 1.0)
+		if tfwd > 0.02:
+			target_wash_pitch = lerpf(1.08, 1.34, tfwd)
+			target_wash_db = lerpf(-27.0, -15.5, tfwd)
+		elif tfwd < -0.02:
+			target_wash_pitch = lerpf(0.86, 0.74, -tfwd)
+			target_wash_db = lerpf(-27.0, -17.0, -tfwd)
 
 	_engine_wash_player.pitch_scale = lerpf(_engine_wash_player.pitch_scale, target_wash_pitch, k)
 	_engine_wash_player.volume_db = lerpf(_engine_wash_player.volume_db, target_wash_db, k)
@@ -152,25 +176,48 @@ func _physics_process(delta: float) -> void:
 
 	# Responsive 8-way arcade movement with smooth acceleration & crisp stopping
 	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	var direction := Vector3(input_dir.x, -input_dir.y, 0.0)
+	# get_axis(negative, positive): F (near) = -1, E (far) = +1. Negate so
+	# E drives -Z (away from camera) and F drives +Z (toward camera).
+	var raw_depth: float = -Input.get_axis("depth_near", "depth_far")
+	if top_down:
+		# Top-down plane: W/S becomes forward/back on the ground (-Z/+Z).
+		direction = Vector3(input_dir.x, 0.0, input_dir.y)
+	else:
+		direction = Vector3(input_dir.x, -input_dir.y, raw_depth)
 	if direction.length() > 1.0:
 		direction = direction.normalized()
 
 	var target_vx: float = direction.x * speed
-	var target_vy: float = direction.y * speed
 	var rate_x: float = acceleration if absf(direction.x) > 0.01 else deceleration
-	var rate_y: float = acceleration if absf(direction.y) > 0.01 else deceleration
 
 	velocity.x = move_toward(velocity.x, target_vx, rate_x * delta)
-	velocity.y = move_toward(velocity.y, target_vy, rate_y * delta)
-	velocity.z = 0.0
+
+	if top_down:
+		# Locked altitude above the streets; W/S drives Z, E/F level out.
+		var target_vz_td: float = direction.z * speed
+		var rate_z_td: float = acceleration if absf(direction.z) > 0.01 else deceleration
+		velocity.z = move_toward(velocity.z, target_vz_td, rate_z_td * delta)
+		velocity.y = move_toward(velocity.y, 0.0, deceleration * delta)
+	else:
+		var target_vy: float = direction.y * speed
+		var rate_y: float = acceleration if absf(direction.y) > 0.01 else deceleration
+		# Depth flight: E pushes away from the camera (-Z), F pulls toward it (+Z),
+		# so the player can slip between near and far enemy lanes.
+		var target_vz: float = direction.z * speed * 0.62
+		var rate_z: float = acceleration if absf(direction.z) > 0.01 else deceleration
+		velocity.y = move_toward(velocity.y, target_vy, rate_y * delta)
+		velocity.z = move_toward(velocity.z, target_vz, rate_z * delta)
 
 	# Smooth banking roll (X) and subtle pitch (Z) based on actual vertical velocity
-	var vy_norm: float = clampf(velocity.y / maxf(speed, 1.0), -1.0, 1.0)
+	var vy_norm: float = 0.0 if top_down else clampf(velocity.y / maxf(speed, 1.0), -1.0, 1.0)
 	var target_roll: float = vy_norm * deg_to_rad(42.0)
 	var target_pitch: float = vy_norm * deg_to_rad(10.0)
 	ship.rotation.x = lerp_angle(ship.rotation.x, target_roll, minf(delta * 10.0, 1.0))
 	ship.rotation.z = lerp_angle(ship.rotation.z, target_pitch, minf(delta * 10.0, 1.0))
+	# Yaw lean while flying in/out of the screen so depth motion reads visually.
+	var vz_norm: float = clampf(velocity.z / maxf(speed * 0.62, 1.0), -1.0, 1.0)
+	var target_yaw: float = -vz_norm * deg_to_rad(26.0)
+	ship.rotation.y = lerp_angle(ship.rotation.y, target_yaw, minf(delta * 8.0, 1.0))
 
 	# Drive engine thruster flames & dynamic engine audio based on horizontal thrust
 	var vx_norm: float = clampf(velocity.x / maxf(speed, 1.0), -1.0, 1.0)
@@ -180,26 +227,42 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Dynamically clamp right up to the visible camera edges at any aspect ratio.
-	# The camera follows the ship vertically, so the visible plane shifts too.
-	var rect := _get_screen_rect()  # (min_x, min_y, max_x, max_y) on Z = 0
-	var margin_x: float = 5.4 * ship.ship_scale
-	var margin_y: float = 2.0 * ship.ship_scale
-	var min_x: float = rect.x + margin_x
-	var max_x: float = rect.z - margin_x
-	var min_y: float = rect.y + margin_y
-	var max_y: float = rect.w - margin_y
-	var center_x: float = (rect.x + rect.z) * 0.5
-	var center_y: float = (rect.y + rect.w) * 0.5
-	if max_x < min_x:
-		min_x = center_x - 4.0
-		max_x = center_x + 4.0
-	if max_y < min_y:
-		min_y = center_y - 4.0
-		max_y = center_y + 4.0
-	global_position.x = clampf(global_position.x, min_x, max_x)
-	global_position.y = clampf(global_position.y, min_y, max_y)
-	global_position.z = 0.0
+	if top_down:
+		_topdown_blend = minf(_topdown_blend + delta * 0.35, 1.0)
+		# Rotate the visual ship to its top-down attitude: pitched so the nose
+		# (+X) points up-screen (-Z), banking with lateral velocity.
+		var base_pitch: float = -deg_to_rad(90.0) * _topdown_blend
+		var fwd_norm: float = clampf(-velocity.z / maxf(speed, 1.0), -1.0, 1.0)
+		ship.rotation.z = lerp_angle(ship.rotation.z, base_pitch + fwd_norm * deg_to_rad(6.0), minf(delta * 6.0, 1.0))
+		ship.rotation.x = lerp_angle(ship.rotation.x, vx_norm * -deg_to_rad(24.0) * _topdown_blend, minf(delta * 8.0, 1.0))
+		ship.rotation.y = lerp_angle(ship.rotation.y, 0.0, minf(delta * 8.0, 1.0))
+		global_position.y = lerpf(global_position.y, 0.0, minf(delta * 2.5, 1.0))
+		var td_rect := _get_screen_rect()
+		var td_margin: float = 5.4 * ship.ship_scale
+		global_position.x = clampf(global_position.x, td_rect.x + td_margin, td_rect.z - td_margin)
+		global_position.z = clampf(global_position.z, -13.0, 13.0)
+	else:
+		_topdown_blend = 0.0
+		# Dynamically clamp right up to the visible camera edges at any aspect ratio.
+		# The camera follows the ship vertically, so the visible plane shifts too.
+		var rect := _get_screen_rect()  # (min_x, min_y, max_x, max_y) on Z = 0
+		var margin_x: float = 5.4 * ship.ship_scale
+		var margin_y: float = 2.0 * ship.ship_scale
+		var min_x: float = rect.x + margin_x
+		var max_x: float = rect.z - margin_x
+		var min_y: float = rect.y + margin_y
+		var max_y: float = rect.w - margin_y
+		var center_x: float = (rect.x + rect.z) * 0.5
+		var center_y: float = (rect.y + rect.w) * 0.5
+		if max_x < min_x:
+			min_x = center_x - 4.0
+			max_x = center_x + 4.0
+		if max_y < min_y:
+			min_y = center_y - 4.0
+			max_y = center_y + 4.0
+		global_position.x = clampf(global_position.x, min_x, max_x)
+		global_position.y = clampf(global_position.y, min_y, max_y)
+		global_position.z = clampf(global_position.z, -10.0, 10.0)
 
 
 ## Visible gameplay-plane rectangle as (min_x, min_y, max_x, max_y).
@@ -327,7 +390,8 @@ func fire_homing_missiles() -> void:
 				var e := child as Node3D
 				if e.has_method("is_targetable") and not e.is_targetable():
 					continue
-				if e.global_position.x > -40.0 and e.global_position.x < 46.0:
+				# Top-down arena (XZ): allow targets by Z as well as X.
+				if e.global_position.x > -40.0 and e.global_position.x < 46.0 and e.global_position.z > -34.0 and e.global_position.z < 26.0:
 					candidates.append(e)
 		candidates.sort_custom(func(a: Node3D, b: Node3D) -> bool:
 			return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position)
@@ -409,9 +473,9 @@ func _physics_crash(delta: float) -> void:
 	# Lift is gone: the craft drops, drifts backwards and noses into a roll.
 	velocity.x = move_toward(velocity.x, -crash_drift_speed * (0.35 + 0.65 * progress), 14.0 * delta)
 	velocity.y = move_toward(velocity.y, -crash_max_fall_speed, crash_fall_accel * delta)
-	velocity.z = 0.0
+	velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
 	global_position += velocity * delta
-	global_position.z = 0.0
+	global_position.z = clampf(global_position.z, -10.0, 10.0)
 
 	var wobble: float = sin(_crash_timer * 9.0) * (1.0 - progress * 0.4)
 	var target_roll: float = lerpf(0.0, -deg_to_rad(58.0), smoothstep(0.0, 0.85, progress)) + wobble * 0.12
@@ -599,6 +663,8 @@ func fire_normal_bullet() -> void:
 		var bullet = bullet_scene.instantiate()
 		get_parent().add_child(bullet)
 		bullet.global_position = pos
+		if top_down:
+			bullet.set("direction", Vector3(0.0, 0.0, -1.0))
 
 
 func fire_charged_bullet() -> void:
@@ -611,4 +677,8 @@ func fire_charged_bullet() -> void:
 
 	var bullet = charged_bullet_scene.instantiate()
 	get_parent().add_child(bullet)
-	bullet.global_position = Vector3(center_pos.x, center_pos.y, 0.0)
+	if top_down:
+		bullet.global_position = center_pos
+		bullet.set("direction", Vector3(0.0, 0.0, -1.0))
+	else:
+		bullet.global_position = Vector3(center_pos.x, center_pos.y, 0.0)

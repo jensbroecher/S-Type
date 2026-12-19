@@ -15,7 +15,7 @@ material = SubResource("ShaderMaterial_laser")
 size = Vector2(1.45, 0.24)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
-size = Vector3(1.2, 0.24, 3.8)
+size = Vector3(1.2, 0.24, 7.0)
 
 [node name="Bullet" type="Area3D"]
 script = ExtResource("1_script")

@@ -8,9 +8,15 @@ var direction: Vector3 = Vector3.LEFT
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
-	# Orient the bolt along its travel direction on the XY gameplay plane.
-	# The laser shader's bright head is on the +X (UV.x = 1) side.
-	rotation.z = atan2(direction.y, direction.x)
+	# Orient the bolt along its full 3D travel direction (the laser head is +X).
+	if direction.length_squared() > 0.001:
+		var fwd := direction.normalized()
+		var up_hint := Vector3.UP
+		if absf(fwd.dot(up_hint)) > 0.99:
+			up_hint = Vector3.RIGHT
+		var y_axis := (up_hint - fwd * up_hint.dot(fwd)).normalized()
+		var z_axis := fwd.cross(y_axis).normalized()
+		global_transform.basis = Basis(fwd, y_axis, z_axis)
 
 
 func _physics_process(delta: float) -> void:
@@ -19,6 +25,8 @@ func _physics_process(delta: float) -> void:
 		global_position.x < -55.0
 		or global_position.x > 65.0
 		or absf(global_position.y) > 40.0
+		or global_position.z < -45.0
+		or global_position.z > 38.0
 	):
 		queue_free()
 

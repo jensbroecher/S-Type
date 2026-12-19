@@ -1,8 +1,14 @@
 extends Node3D
 
 signal score_changed(new_score: int)
+## Fired when the game switches into its top-down second phase.
+signal phase_changed(phase: int)
+## Fired once the final boss is defeated (stage clear).
+signal stage_cleared
 
 const BOSS_SCENE := preload("res://scenes/boss_dreadnought.tscn")
+const FinalBossScript := preload("res://scripts/final_boss.gd")
+const HunterScript := preload("res://scripts/hunter.gd")
 
 @export var enemy_scene: PackedScene = preload("res://scenes/enemy_basic.tscn")
 @export var spawn_interval: float = 1.85
@@ -12,6 +18,10 @@ const BOSS_SCENE := preload("res://scenes/boss_dreadnought.tscn")
 @export var escort_max_active: int = 3
 @export var escort_min_player_distance: float = 4.5
 @export var post_boss_lull: float = 4.5
+## Phase 2 (top-down): hunters patrol for this many seconds before the
+## final boss arrives; the camera/terrain crossfade runs over this window.
+@export var top_down_lull: float = 7.0
+@export var transition_duration: float = 3.2
 
 @onready var enemies_root: Node3D = $Enemies
 @onready var player_node: Node = get_node_or_null("Player")
@@ -28,6 +38,18 @@ var _boss_spawned: bool = false
 var _boss_defeated: bool = false
 var _escort_timer: float = 1.4
 var _lull_timer: float = 0.0
+
+## Phase 2 state: 0 = side view, 1 = transitioning, 2 = top-down.
+var _phase: int = 0
+var _transition_timer: float = 0.0
+var _phase2_timer: float = 0.0
+var _hunter_timer: float = 2.2
+var _final_spawned: bool = false
+var _final_defeated: bool = false
+
+@onready var _camera: Node3D = get_node_or_null("Camera3D") as Node3D
+@onready var _terrain: Node3D = get_node_or_null("TopDownTerrain") as Node3D
+@onready var _city: Node3D = get_node_or_null("CloudScenery") as Node3D
 
 
 func _ready() -> void:
@@ -92,6 +114,11 @@ func _process(delta: float) -> void:
 
 	if _boss_defeated and _lull_timer > 0.0:
 		_lull_timer -= delta
+		_update_transition(delta)
+		return
+
+	if _phase >= 1:
+		_update_top_down(delta)
 		return
 
 	_spawn_timer -= delta
@@ -99,6 +126,85 @@ func _process(delta: float) -> void:
 		if enemies_root.get_child_count() < max_active_enemies:
 			_spawn_wave()
 		_spawn_timer = maxf(0.85, spawn_interval + randf_range(-0.35, 0.35))
+
+
+## Crossfade the side-view city out and the top-down terrain in while the
+## camera swings overhead. Gameplay state (player top_down, hunters) flips
+## at the midpoint so the player never fights blind mid-tilt.
+func _update_transition(delta: float) -> void:
+	if _phase != 1:
+		return
+	var t: float = clampf(1.0 - _transition_timer / maxf(transition_duration, 0.1), 0.0, 1.0)
+	_transition_timer -= delta
+	if _terrain != null:
+		_terrain.set("fade", t)
+	if _city != null:
+		_city.visible = t < 0.85
+	if t >= 0.5 and not bool(player_node.get("top_down")):
+		if _camera != null:
+			_camera.set("top_down", true)
+		if player_node != null:
+			player_node.set("top_down", true)
+			(player_node as Node3D).global_position.z = 0.0
+		phase_changed.emit(2)
+	if _transition_timer <= 0.0:
+		_phase = 2
+		if _terrain != null:
+			_terrain.set("fade", 1.0)
+		if _city != null:
+			_city.visible = false
+
+
+## Phase 2 loop: hunter patrols, then the final boss arrives.
+func _update_top_down(delta: float) -> void:
+	_update_transition(delta)
+	if _final_defeated:
+		return
+	_phase2_timer -= delta
+	if not _final_spawned and _phase2_timer <= 0.0:
+		_spawn_final_boss()
+		return
+	if _phase >= 2 and not _final_spawned:
+		_hunter_timer -= delta
+		if _hunter_timer <= 0.0:
+			if _count_hunters() < 3:
+				_spawn_hunter()
+			_hunter_timer = randf_range(2.6, 4.2)
+
+
+func _count_hunters() -> int:
+	var n: int = 0
+	for child in enemies_root.get_children():
+		if child.has_meta("hunter") and not child.is_queued_for_deletion():
+			n += 1
+	return n
+
+
+func _spawn_hunter() -> void:
+	var hunter = HunterScript.new()
+	hunter.name = "Hunter"
+	enemies_root.add_child(hunter)
+	# Spawn just off the far edge so it glides into the arena as it wakes.
+	hunter.global_position = Vector3(randf_range(-14.0, 14.0), 0.0, -21.0)
+	hunter.set_meta("hunter", true)
+
+
+func _spawn_final_boss() -> void:
+	_final_spawned = true
+	var fb = FinalBossScript.new()
+	fb.name = "FinalBoss"
+	enemies_root.add_child(fb)
+	fb.global_position = Vector3(0.0, 0.0, -24.0)
+	if fb.has_signal("defeated") and not fb.defeated.is_connected(_on_final_boss_defeated):
+		fb.defeated.connect(_on_final_boss_defeated)
+	_boss = fb
+
+
+func _on_final_boss_defeated() -> void:
+	if _final_defeated:
+		return
+	_final_defeated = true
+	stage_cleared.emit()
 
 
 func _spawn_boss() -> void:
@@ -115,6 +221,13 @@ func _spawn_boss() -> void:
 func _on_boss_defeated() -> void:
 	_boss_defeated = true
 	_lull_timer = post_boss_lull
+	# The dreadnought is breaking up; once the lull runs out the stage flips
+	# to its top-down second half (handled in _process).
+	if _phase == 0:
+		_phase = 1
+		_transition_timer = transition_duration
+		_phase2_timer = top_down_lull
+		_hunter_timer = 2.4
 
 
 func _count_escorts() -> int:
@@ -192,6 +305,11 @@ func _spawn_wave() -> void:
 	var spawn_x: float = bounds.x
 	var y_center: float = bounds.y
 	var max_y: float = bounds.z
+	# Depth lanes: waves favor the player's current plane but drift near/far so
+	# flying in Z matters. Lanes stay within the player's ±10 flight band.
+	var lane_z: float = randf_range(-5.5, 4.5)
+	if randf() < 0.55 and player_node != null and is_instance_valid(player_node) and player_node is Node3D:
+		lane_z = clampf((player_node as Node3D).global_position.z + randf_range(-2.5, 2.5), -6.0, 5.0)
 
 	var pattern_roll: int = _wave_index % 3
 	match pattern_roll:
@@ -201,7 +319,7 @@ func _spawn_wave() -> void:
 			var dir_y: float = -1.0 if base_y > 0.0 else 1.0
 			for i in range(3):
 				_spawn_one(
-					Vector3(spawn_x + float(i) * 5.2, y_center + clampf(base_y + float(i) * 2.8 * dir_y, -max_y, max_y), 0.0),
+					Vector3(spawn_x + float(i) * 5.2, y_center + clampf(base_y + float(i) * 2.8 * dir_y, -max_y, max_y), lane_z + float(i) * 1.4),
 					12.5,
 					0, # STRAIGHT
 					0.0,
@@ -212,7 +330,7 @@ func _spawn_wave() -> void:
 			var base_y: float = randf_range(-max_y * 0.5, max_y * 0.5)
 			for i in range(2):
 				_spawn_one(
-					Vector3(spawn_x + float(i) * 6.0, y_center + base_y, 0.0),
+					Vector3(spawn_x + float(i) * 6.0, y_center + base_y, lane_z),
 					10.5,
 					1, # SINE_WAVE
 					randf_range(3.0, 5.2),
@@ -222,7 +340,7 @@ func _spawn_wave() -> void:
 			# Fast swooping interceptor
 			var base_y: float = randf_range(-max_y * 0.45, max_y * 0.45)
 			_spawn_one(
-				Vector3(spawn_x, y_center + base_y, 0.0),
+				Vector3(spawn_x, y_center + base_y, lane_z),
 				14.0,
 				2, # SWOOP
 				randf_range(4.0, 6.2),

@@ -5,9 +5,9 @@ extends Node3D
 ## the shot with a growing laser sight and muzzle glow, then fires a fast slug.
 ## Destroyed by repeated bullet hits through its BossHardpoint child.
 
-const ARMOR_COLOR := Color(0.27, 0.30, 0.39)
+const ARMOR_COLOR := Color(0.55, 0.60, 0.74)
 const DARK_COLOR := Color(0.075, 0.085, 0.12)
-const RAIL_COLOR := Color(0.36, 0.40, 0.50)
+const RAIL_COLOR := Color(0.30, 0.34, 0.44)
 const IDLE_CORE_COLOR := Color(0.16, 0.84, 1.0)
 const MAX_DIP_ANGLE := 0.30   # radians below horizontal the barrel can show over the deck
 const MAX_RAISE_ANGLE := -1.0 # radians above horizontal
@@ -21,8 +21,8 @@ const BURST_SPACING := 0.2
 
 var boss: Node = null
 var turret_index: int = 0
-var hp: int = 8
-var max_hp: int = 8
+var hp: int = 24
+var max_hp: int = 24
 var phase: int = 1
 var alive: bool = true
 var active: bool = false
@@ -129,35 +129,68 @@ func _build() -> void:
 
 	_base_root = Node3D.new()
 	_base_root.name = "TurretBase"
+	_base_root.scale = Vector3.ONE * 1.35
 	add_child(_base_root)
+
+	var builder := ShipPart.new()
+	builder.name = "TurretBuilder"
+	_base_root.add_child(builder)
 
 	# Pedestal bridging the 0.45 gap down to the deck surface.
 	_add_box(_base_root, "Pedestal", Vector3(2.9, 0.5, 2.7), Vector3(0.0, -0.25, 0.0), dark)
 	_add_box(_base_root, "PedestalCollar", Vector3(3.4, 0.22, 3.0), Vector3(0.0, -0.33, 0.0), armor)
-	# Ring mount sunk into the deck.
-	_add_cylinder(_base_root, "MountRing", 1.55, 1.72, 0.42, Vector3(0.0, 0.21, 0.0), dark, 24)
-	_add_cylinder(_base_root, "MountCollar", 1.38, 1.5, 0.2, Vector3(0.0, 0.5, 0.0), armor, 24)
-	# Angular armored turret housing.
-	_add_box(_base_root, "TurretBody", Vector3(2.2, 0.82, 2.0), Vector3(0.1, 0.95, 0.0), armor)
-	_add_box(_base_root, "TurretTop", Vector3(1.35, 0.32, 1.35), Vector3(0.1, 1.48, 0.0), dark)
-	_add_box(_base_root, "TurretStripe", Vector3(1.7, 0.12, 0.14), Vector3(0.1, 0.98, 1.02), _make_glow(Color(0.16, 0.84, 1.0), 3.6))
-	_add_box(_base_root, "TurretStripeBack", Vector3(1.7, 0.12, 0.14), Vector3(0.1, 0.98, -1.02), _make_glow(Color(1.0, 0.18, 0.62), 3.2))
-	_add_box(_base_root, "TurretSideCheek", Vector3(0.5, 0.6, 0.35), Vector3(0.8, 0.95, 0.55), trim, Vector3.ZERO)
+	_add_cylinder(_base_root, "MountRing", 1.50, 1.68, 0.42, Vector3(0.0, 0.21, 0.0), dark, 8)
+	_add_cylinder(_base_root, "MountCollar", 1.34, 1.46, 0.20, Vector3(0.0, 0.50, 0.0), armor, 8)
+
+	# Faceted angular housing: lofted, sloped-front, with a raised rear block.
+	builder.add_lofted_body("TurretBody", [
+		{"x": -1.25, "y": 0.95, "h": 0.78, "w": 1.85, "top_bevel": 0.52, "bot_bevel": 0.70, "chine_h": 0.38},
+		{"x": -0.35, "y": 1.02, "h": 0.95, "w": 2.10, "top_bevel": 0.50, "bot_bevel": 0.72, "chine_h": 0.38},
+		{"x":  0.65, "y": 1.00, "h": 0.90, "w": 2.00, "top_bevel": 0.52, "bot_bevel": 0.72, "chine_h": 0.38},
+		{"x":  1.20, "y": 0.92, "h": 0.68, "w": 1.70, "top_bevel": 0.55, "bot_bevel": 0.70, "chine_h": 0.38},
+	], Vector3.ZERO, armor, Vector3.ZERO, false)
+	builder.add_lofted_body("TurretTop", [
+		{"x": -0.55, "y": 1.52, "h": 0.34, "w": 1.25, "top_bevel": 0.55, "bot_bevel": 0.88, "chine_h": 0.38},
+		{"x":  0.65, "y": 1.52, "h": 0.34, "w": 1.25, "top_bevel": 0.55, "bot_bevel": 0.88, "chine_h": 0.38},
+	], Vector3.ZERO, dark, Vector3.ZERO, false)
+	# Short cyan housing dashes (camera flank + far flank), magenta cheek accent.
+	_add_box(_base_root, "TurretStripe", Vector3(1.15, 0.11, 0.10), Vector3(-0.15, 1.02, 1.03), _make_glow(Color(0.16, 0.84, 1.0), 3.6))
+	_add_box(_base_root, "TurretStripeBack", Vector3(1.15, 0.11, 0.10), Vector3(-0.15, 1.02, -1.03), _make_glow(Color(1.0, 0.18, 0.62), 3.2))
+	_add_box(_base_root, "TurretSideCheek", Vector3(0.55, 0.42, 0.22), Vector3(-0.95, 0.98, 0.95), trim, Vector3(0.0, 0.0, -18.0))
 
 	# Aiming pivot: local -X is the barrel direction (rotation.z swings the gun).
 	_pivot = Node3D.new()
 	_pivot.name = "AimPivot"
+	_pivot.scale = Vector3.ONE * 1.35
 	_pivot.position = Vector3(0.1, 1.05, 0.0)
 	add_child(_pivot)
 
-	_add_box(_pivot, "BarrelHousing", Vector3(1.15, 0.72, 1.08), Vector3(-0.25, 0.0, 0.0), armor)
+	var pivot_builder := ShipPart.new()
+	pivot_builder.name = "PivotBuilder"
+	_pivot.add_child(pivot_builder)
+	pivot_builder.add_lofted_body("BarrelHousing", [
+		{"x": -0.95, "y": 0.0, "h": 0.62, "w": 1.05, "top_bevel": 0.50, "bot_bevel": 0.58, "chine_h": 0.38},
+		{"x": -0.10, "y": 0.0, "h": 0.74, "w": 1.22, "top_bevel": 0.50, "bot_bevel": 0.58, "chine_h": 0.38},
+		{"x":  0.55, "y": 0.0, "h": 0.66, "w": 1.10, "top_bevel": 0.52, "bot_bevel": 0.58, "chine_h": 0.38},
+	], Vector3.ZERO, armor, Vector3.ZERO, false)
+
+	# Twin parallel barrels with lathe-stepped muzzles and cyan coil rings.
 	for side in [-1.0, 1.0]:
 		var tag := "R" if side > 0.0 else "L"
-		_add_box(_pivot, "Rail_" + tag, Vector3(3.4, 0.2, 0.26), Vector3(-1.85, 0.0, side * 0.32), rail)
-		_add_box(_pivot, "RailCap_" + tag, Vector3(0.3, 0.3, 0.36), Vector3(-3.5, 0.0, side * 0.32), trim)
+		var zoff: float = side * 0.34
+		pivot_builder.add_lathe_body("Barrel_" + tag, [
+			Vector2(-0.60, 0.17), Vector2(-1.70, 0.145), Vector2(-2.85, 0.125),
+			Vector2(-3.30, 0.19), Vector2(-3.55, 0.15),
+		], Vector3(0.0, 0.0, zoff), rail, 12)
+		pivot_builder.add_lathe_body("Coil_" + tag, [
+			Vector2(-2.95, 0.175), Vector2(-3.12, 0.175),
+		], Vector3(0.0, 0.0, zoff), _make_glow(Color(0.16, 0.84, 1.0), 3.4), 12)
+		pivot_builder.add_lathe_body("Breech_" + tag, [
+			Vector2(0.35, 0.21), Vector2(0.70, 0.24), Vector2(0.92, 0.18),
+		], Vector3(0.0, 0.0, zoff), dark, 12)
 
 	_charge_core_mat = _make_glow(IDLE_CORE_COLOR, 2.2)
-	_add_box(_pivot, "ChargeCore", Vector3(2.9, 0.11, 0.17), Vector3(-1.7, 0.0, 0.0), _charge_core_mat)
+	_add_box(_pivot, "ChargeCore", Vector3(2.6, 0.10, 0.68), Vector3(-1.85, 0.0, 0.0), _charge_core_mat)
 
 	_muzzle = Node3D.new()
 	_muzzle.name = "Muzzle"
@@ -168,8 +201,8 @@ func _build() -> void:
 	_muzzle_glow = MeshInstance3D.new()
 	_muzzle_glow.name = "MuzzleGlow"
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.34
-	sphere.height = 0.68
+	sphere.radius = 0.40
+	sphere.height = 0.80
 	sphere.radial_segments = 16
 	sphere.rings = 8
 	_muzzle_glow.mesh = sphere

@@ -158,11 +158,7 @@ func _try_fire_at_player() -> void:
 		return
 
 	var spawn_pos := global_position + Vector3(-1.55, -0.06, 0.0)
-	var to_player := Vector3(
-		player.global_position.x - spawn_pos.x,
-		player.global_position.y - spawn_pos.y,
-		0.0
-	)
+	var to_player := player.global_position - spawn_pos
 	if to_player.length_squared() < 0.01:
 		return
 	var dir := to_player.normalized()

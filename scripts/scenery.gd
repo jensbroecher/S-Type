@@ -20,10 +20,10 @@ const BEAM_SHADER := preload("res://shaders/light_beam.gdshader")
 const MIST_SHADER := preload("res://shaders/mist.gdshader")
 const HAZE_SHADER := preload("res://shaders/haze_band.gdshader")
 
-const NEON_CYAN := Color(0.10, 0.78, 1.0)
-const NEON_MAGENTA := Color(1.0, 0.16, 0.58)
-const NEON_AMBER := Color(1.0, 0.57, 0.18)
-const NEON_VIOLET := Color(0.55, 0.32, 1.0)
+const NEON_CYAN := Color(0.22, 0.72, 0.95)
+const NEON_MAGENTA := Color(0.92, 0.30, 0.58)
+const NEON_AMBER := Color(0.95, 0.60, 0.28)
+const NEON_VIOLET := Color(0.55, 0.42, 0.92)
 const NEON_WHITE := Color(0.72, 0.90, 1.0)
 
 var _scroll_items: Array[Dictionary] = []
@@ -203,9 +203,9 @@ func _build_materials() -> void:
 		"screen_chance": 0.012,
 	})
 
-	_neon_far = _make_neon_set(1.25, 0.74, 0.28)
-	_neon_mid = _make_neon_set(2.0, 0.92, 0.08)
-	_neon_near = _make_neon_set(2.75, 0.96, 0.0)
+	_neon_far = _make_neon_set(1.1, 0.62, 0.34)
+	_neon_mid = _make_neon_set(1.7, 0.78, 0.14)
+	_neon_near = _make_neon_set(2.3, 0.82, 0.04)
 
 	_structure_mat = StandardMaterial3D.new()
 	_structure_mat.albedo_color = Color(0.055, 0.065, 0.095)
@@ -305,6 +305,7 @@ func _build_scenery() -> void:
 	_add_foreground_blocks(rng)
 	_add_air_traffic(rng)
 	_add_motes(rng)
+	_add_foreground_dust(rng)
 
 
 # ---------------------------------------------------------------------------
@@ -381,12 +382,16 @@ func _make_far_tower(rng: RandomNumberGenerator, top_y: float, width: float) -> 
 	var body_top: float = top_y - rng.randf_range(0.0, 3.2)
 	var body_h: float = body_top - base_y
 
-	_add_block(tower, Vector3(width, body_h, depth), Vector3(0.0, base_y + body_h * 0.5, 0.0), _tower_far)
+	# Far towers: tapered 4-sided or twisted stacks instead of plain boxes.
+	if rng.randf() > 0.55:
+		_add_twisted(tower, width, width * rng.randf_range(0.5, 0.75), body_h, depth, 4, rng.randf_range(6.0, 16.0), Vector3(0.0, base_y, 0.0), _tower_far)
+	else:
+		_add_taper(tower, width, width * rng.randf_range(0.68, 0.95), body_h, depth / maxf(width, 0.1), Vector3(0.0, base_y + body_h * 0.5, 0.0), _tower_far, Vector3.ZERO, 4)
 
 	if body_top < top_y - 0.3:
 		var crown_h: float = top_y - body_top
 		var crown_w: float = width * rng.randf_range(0.42, 0.62)
-		_add_block(tower, Vector3(crown_w, crown_h, depth * 0.62), Vector3(rng.randf_range(-0.25, 0.25) * width, body_top + crown_h * 0.5, 0.0), _tower_far)
+		_add_crown(tower, Vector3(rng.randf_range(-0.25, 0.25) * width, body_top, 0.0), width * 0.7, crown_w, crown_h, depth * 0.62, _tower_far)
 
 	if rng.randf() > 0.45:
 		var front_z: float = depth * 0.5 + 0.05
@@ -420,7 +425,10 @@ func _add_hero_skyline(rng: RandomNumberGenerator) -> void:
 		{"fx": -0.020, "top": 15.2, "w": 13.2, "style": 2, "yaw": 3.0, "z": 0.0},
 		{"fx": 0.160, "top": 11.2, "w": 10.4, "style": 3, "yaw": 10.0, "z": 1.0},
 		{"fx": 0.305, "top": 16.6, "w": 7.8, "style": 1, "yaw": 6.0, "z": -1.5},
-		{"fx": 0.384, "top": 7.4, "w": 8.0, "style": 4, "yaw": -7.0, "z": 2.0},
+		{"fx": 0.384, "top": 7.4, "w": 8.0, "style": 5, "yaw": -7.0, "z": 2.0},
+		{"fx": 0.472, "top": 14.6, "w": 11.5, "style": 6, "yaw": 5.0, "z": -2.0},
+		{"fx": -0.272, "top": 12.4, "w": 9.0, "style": 7, "yaw": -6.0, "z": 1.0},
+		{"fx": 0.232, "top": 13.8, "w": 8.4, "style": 8, "yaw": 4.0, "z": -1.0},
 	]
 	for spec in specs:
 		var x: float = float(spec["fx"]) * span
@@ -444,6 +452,14 @@ func _make_hero_tower(rng: RandomNumberGenerator, style: int, top_y: float, widt
 			_build_twin_tower(tower, rng, top_y, width)
 		3:
 			_build_slab_tower(tower, rng, top_y, width)
+		5:
+			_build_needle_tower(tower, rng, top_y, width)
+		6:
+			_build_bridge_link_tower(tower, rng, top_y, width)
+		7:
+			_build_pyramid_tower(tower, rng, top_y, width)
+		8:
+			_build_ring_tower(tower, rng, top_y, width)
 		_:
 			_build_low_megablock(tower, rng, top_y, width)
 	return tower
@@ -459,12 +475,15 @@ func _build_stepped_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: floa
 	var podium_top: float = base_y + podium_h
 	var shaft_top: float = podium_top + shaft_h
 
-	# Broad base + main shaft + stepped crown.
+	# Broad base + tapered/twisted shaft + stepped crown with a tapered finish.
 	_add_block(tower, Vector3(width * 1.40, podium_h, depth * 1.24), Vector3(0.0, base_y + podium_h * 0.5, 0.0), _tower_mid)
 	_add_block(tower, Vector3(width * 1.50, 0.7, depth * 1.34), Vector3(0.0, podium_top, 0.0), _structure_alt_mat)
-	_add_block(tower, Vector3(width, shaft_h, depth), Vector3(0.0, podium_top + shaft_h * 0.5, 0.0), _tower_near)
+	if rng.randf() > 0.5:
+		_add_taper(tower, width, width * rng.randf_range(0.78, 0.92), shaft_h, depth / maxf(width, 0.1), Vector3(0.0, podium_top + shaft_h * 0.5, 0.0), _tower_near, Vector3.ZERO, 4)
+	else:
+		_add_twisted(tower, width, width * 0.84, shaft_h, depth, 4, rng.randf_range(6.0, 14.0), Vector3(0.0, podium_top, 0.0), _tower_near)
 	_add_block(tower, Vector3(width * 0.78, crown_h * 0.58, depth * 0.80), Vector3(0.0, shaft_top + crown_h * 0.29, -depth * 0.03), _tower_mid)
-	_add_block(tower, Vector3(width * 0.44, crown_h * 0.46, depth * 0.58), Vector3(0.0, shaft_top + crown_h * 0.74, -depth * 0.04), _tower_near)
+	_add_crown(tower, Vector3(0.0, shaft_top + crown_h * 0.54, -depth * 0.04), width * 0.62, width * 0.34, crown_h * 0.46, depth * 0.58, _tower_near)
 
 	var front: float = depth * 0.5 + 0.055
 	var cyan: StandardMaterial3D = _neon_near["cyan"]
@@ -526,11 +545,11 @@ func _build_broadcast_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: fl
 	_add_block(tower, Vector3(width * 1.12, 0.12, 0.08), Vector3(0.0, deck_y + 0.43, depth * 0.57), _neon_near["cyan"])
 	_add_block(tower, Vector3(width * 1.12, 0.10, 0.08), Vector3(0.0, deck_y + 0.43, -depth * 0.57), _neon_near["magenta"])
 
-	# Tiered cupola + lattice upper spire and antenna needles.
+	# Tiered cupola: tapered drum shoulder + crowned spire, then lattice struts.
 	var spire_h: float = maxf(top_y - deck_y, 4.0)
 	var cupola_h: float = spire_h * 0.62
-	_add_block(tower, Vector3(width * 0.74, cupola_h, depth * 0.72), Vector3(0.0, deck_y + cupola_h * 0.5 + 0.3, 0.0), _tower_near)
-	_add_block(tower, Vector3(width * 0.52, spire_h * 0.38, depth * 0.50), Vector3(0.0, deck_y + cupola_h + spire_h * 0.19 + 0.3, 0.0), _tower_mid)
+	_add_taper(tower, width * 0.88, width * 0.66, cupola_h, depth * 0.72 / maxf(width * 0.88, 0.1), Vector3(0.0, deck_y + cupola_h * 0.5 + 0.3, 0.0), _tower_near, Vector3.ZERO, 8)
+	_add_crown(tower, Vector3(0.0, deck_y + cupola_h + 0.3, 0.0), width * 0.66, width * 0.34, spire_h * 0.38, depth * 0.50, _tower_mid, 1.2, _structure_alt_mat, rng)
 	for side in [-1.0, 1.0]:
 		_add_strut(tower, Vector3(side * width * 0.42, deck_y + 0.2, 0.0), Vector3(side * width * 0.08, deck_y + cupola_h + 0.4, 0.0), 0.18, _structure_alt_mat)
 		_add_beacon(tower, Vector3(side * width * 0.34, deck_y + 0.52, depth * 0.38), 0.22, Color(1.0, 0.14, 0.20), 4.5)
@@ -561,9 +580,10 @@ func _build_twin_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: float, 
 	for side in [-1.0, 1.0]:
 		var ph: float = h_left if side < 0.0 else h_right
 		var py: float = base_y + ph * 0.5
-		_add_block(tower, Vector3(pylon_w, ph, depth), Vector3(side * gap * 0.54, py, 0.0), _tower_mid)
+		# Tapered pylons (narrowing to the top) instead of plain slabs.
+		_add_taper(tower, pylon_w, pylon_w * rng.randf_range(0.62, 0.82), ph, depth / maxf(pylon_w, 0.1), Vector3(side * gap * 0.54, py, 0.0), _tower_mid, Vector3.ZERO, 4)
 		# Setback crown and vertical light spines.
-		_add_block(tower, Vector3(pylon_w * 0.70, ph * 0.20, depth * 0.72), Vector3(side * gap * 0.54, base_y + ph * 0.88, 0.0), _tower_near)
+		_add_crown(tower, Vector3(side * gap * 0.54, base_y + ph * 0.88, 0.0), pylon_w * 0.85, pylon_w * 0.55, ph * 0.12, depth * 0.72, _tower_near)
 		_add_block(tower, Vector3(0.11, ph * 0.56, 0.07), Vector3(side * gap * 0.54, base_y + ph * 0.52, depth * 0.5 + 0.05), _neon_near["cyan" if side < 0.0 else "magenta"])
 		_add_beacon(tower, Vector3(side * gap * 0.54, base_y + ph + 0.24, depth * 0.28), 0.25, Color(1.0, 0.16, 0.22), 4.5)
 
@@ -596,9 +616,10 @@ func _build_slab_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: float, 
 	var slab_top: float = top_y - 3.0
 
 	_add_block(tower, Vector3(width * 1.48, podium_h, depth * 1.25), Vector3(0.0, base_y + podium_h * 0.5, 0.0), _tower_mid)
-	_add_block(tower, Vector3(width, slab_top - base_y - podium_h, depth), Vector3(0.0, base_y + podium_h + (slab_top - base_y - podium_h) * 0.5, 0.0), _tower_near)
+	# Slab body tapers toward the top so the billboard face leans back slightly.
+	_add_taper(tower, width, width * rng.randf_range(0.80, 0.92), slab_top - base_y - podium_h, depth / maxf(width, 0.1), Vector3(0.0, base_y + podium_h + (slab_top - base_y - podium_h) * 0.5, 0.0), _tower_near, Vector3.ZERO, 4)
 	_add_block(tower, Vector3(width * 1.16, 1.0, depth * 1.10), Vector3(0.0, base_y + podium_h, 0.0), _structure_mat)
-	_add_block(tower, Vector3(width * 0.70, 3.0, depth * 0.74), Vector3(0.0, slab_top + 1.0, 0.0), _structure_alt_mat)
+	_add_crown(tower, Vector3(0.0, slab_top - 0.5, 0.0), width * 0.8, width * 0.55, 3.0, depth * 0.74, _structure_alt_mat, 1.4, _structure_alt_mat, rng)
 
 	# Side fin volumes reveal the tower's depth.
 	for side in [-1.0, 1.0]:
@@ -628,7 +649,8 @@ func _build_low_megablock(tower: Node3D, rng: RandomNumberGenerator, top_y: floa
 	var depth: float = width * 0.86
 	var podium_h: float = 16.0
 	_add_block(tower, Vector3(width * 1.55, podium_h, depth * 1.20), Vector3(0.0, base_y + podium_h * 0.5, 0.0), _tower_near)
-	_add_block(tower, Vector3(width, top_y - base_y - podium_h, depth), Vector3(0.0, base_y + podium_h + (top_y - base_y - podium_h) * 0.5, 0.0), _tower_mid)
+	_add_taper(tower, width, width * rng.randf_range(0.80, 0.95), top_y - base_y - podium_h, depth / maxf(width, 0.1), Vector3(0.0, base_y + podium_h + (top_y - base_y - podium_h) * 0.5, 0.0), _tower_mid, Vector3.ZERO, 4)
+	_add_crown(tower, Vector3(0.0, top_y - 0.4, 0.0), width * 0.9, width * 0.62, 1.2, depth * 0.8, _tower_mid)
 	_add_block(tower, Vector3(width * 1.65, 0.16, 0.07), Vector3(0.0, base_y + podium_h + 0.4, depth * 0.5 + 0.04), _neon_near["amber"])
 	var sign_h: float = 5.0
 	_add_sign(tower, Vector2(sign_h * 0.9, sign_h), Vector3(width * 0.18, base_y + podium_h + 5.0, depth * 0.5 + 0.06), 0.0, _sign_color(rng), Vector2(2, 2), 1.4, rng.randf() * 70.0)
@@ -726,10 +748,18 @@ func _make_mid_tower(rng: RandomNumberGenerator, top_y: float, width: float) -> 
 	var shaft_top: float = top_y - rng.randf_range(0.0, 3.0)
 
 	_add_block(tower, Vector3(width * 1.2, podium_h, depth * 1.12), Vector3(0.0, base_y + podium_h * 0.5, 0.0), _tower_near)
-	_add_block(tower, Vector3(width, shaft_top - base_y - podium_h, depth), Vector3(0.0, base_y + podium_h + (shaft_top - base_y - podium_h) * 0.5, 0.0), _tower_mid)
+	# Shaft: pick a silhouette — tapered prism, twisted stack, or round drum.
+	var shaft_h: float = shaft_top - base_y - podium_h
+	var shaftroll: float = rng.randf()
+	if shaftroll < 0.40:
+		_add_taper(tower, width, width * rng.randf_range(0.62, 0.88), shaft_h, depth / maxf(width, 0.1), Vector3(0.0, base_y + podium_h + shaft_h * 0.5, 0.0), _tower_mid, Vector3.ZERO, 4)
+	elif shaftroll < 0.75:
+		_add_twisted(tower, width, width * rng.randf_range(0.55, 0.78), shaft_h, depth, rng.randi_range(3, 5), rng.randf_range(8.0, 22.0), Vector3(0.0, base_y + podium_h, 0.0), _tower_mid)
+	else:
+		_add_cylinder(tower, width * 0.5, shaft_h, Vector3(0.0, base_y + podium_h + shaft_h * 0.5, 0.0), _tower_mid, Vector3.ZERO, depth / maxf(width, 0.1), 12)
 	if shaft_top < top_y - 0.2:
 		var crown_h: float = top_y - shaft_top
-		_add_block(tower, Vector3(width * rng.randf_range(0.55, 0.72), crown_h, depth * 0.72), Vector3(0.0, shaft_top + crown_h * 0.5, 0.0), _tower_near)
+		_add_crown(tower, Vector3(0.0, shaft_top, 0.0), width * 0.8, width * rng.randf_range(0.55, 0.72), crown_h, depth * 0.72, _tower_near, rng.randf_range(0.0, 1.4) if rng.randf() > 0.6 else 0.0, _structure_alt_mat, rng)
 
 	var front: float = depth * 0.5 + 0.05
 	if rng.randf() > 0.30:
@@ -804,10 +834,15 @@ func _add_highway(rng: RandomNumberGenerator, z: float, y: float, factor: float,
 		var bay := Node3D.new()
 		bay.name = "HighwayPillar_" + str(p)
 		bay.position = Vector3(px, 0.0, 0.0)
-		_add_block(bay, Vector3(0.46, 14.0, 0.46), Vector3(0.0, -7.6, 0.0), _structure_alt_mat)
+		# Column runs from the deck underside all the way down into the cloud sea
+		# (extends past the visible bottom of the screen at this depth) and
+		# lands on a wide footing, so supports read as grounded, never floating.
+		_add_block(bay, Vector3(0.46, 58.0, 0.46), Vector3(0.0, -29.6, 0.0), _structure_alt_mat)
 		_add_block(bay, Vector3(1.9, 0.30, deck_depth * 0.82), Vector3(0.0, -0.80, 0.0), _structure_alt_mat)
-		_add_strut(bay, Vector3(-2.2, -13.5, 0.0), Vector3(0.0, -1.4, 0.0), 0.18, _structure_alt_mat)
-		_add_strut(bay, Vector3(2.2, -13.5, 0.0), Vector3(0.0, -1.4, 0.0), 0.18, _structure_alt_mat)
+		# Concrete footing at the base, buried where the cloud deck begins.
+		_add_block(bay, Vector3(1.7, 1.4, 1.7), Vector3(0.0, -58.2, 0.0), _structure_mat)
+		_add_strut(bay, Vector3(-2.2, -52.0, 0.0), Vector3(0.0, -1.4, 0.0), 0.18, _structure_alt_mat)
+		_add_strut(bay, Vector3(2.2, -52.0, 0.0), Vector3(0.0, -1.4, 0.0), 0.18, _structure_alt_mat)
 		_add_beacon(bay, Vector3(0.0, -0.65, deck_depth * 0.42), 0.11, Color(1.0, 0.35, 0.16), 2.2)
 		if p % 3 == 1:
 			_add_block(bay, Vector3(pillar_step * 0.55, 0.07, 0.07), Vector3(2.4, 0.18, deck_depth * 0.5 + 0.04), strip_mat)
@@ -877,8 +912,12 @@ func _make_low_block(rng: RandomNumberGenerator, top_y: float, width: float) -> 
 	# Depth stays under 4.0 units so the rotated block never reaches the
 	# neighbouring highway canyon at Z = -10.5.
 	var depth: float = width * rng.randf_range(0.50, 0.66)
-	_add_block(tower, Vector3(width, top_y - base_y, depth), Vector3(0.0, base_y + (top_y - base_y) * 0.5, 0.0), _tower_near)
-	_add_block(tower, Vector3(width * 1.10, 0.5, depth * 1.08), Vector3(0.0, top_y, 0.0), _structure_alt_mat)
+	# Low blocks: short tapered prism or drum, never a bare box.
+	if rng.randf() > 0.35:
+		_add_taper(tower, width, width * rng.randf_range(0.72, 0.92), top_y - base_y, depth / maxf(width, 0.1), Vector3(0.0, base_y + (top_y - base_y) * 0.5, 0.0), _tower_near, Vector3.ZERO, 4)
+	else:
+		_add_cylinder(tower, width * 0.5, top_y - base_y, Vector3(0.0, base_y + (top_y - base_y) * 0.5, 0.0), _tower_near, Vector3.ZERO, depth / maxf(width, 0.1), 12)
+	_add_crown(tower, Vector3(0.0, top_y, 0.0), width * 0.95, width * 0.72, 0.5, depth * 0.8, _structure_alt_mat)
 
 	# Rooftop clutter: AC blocks, occasional blinking beacon, neon rim, occasional billboard.
 	for k in range(rng.randi_range(1, 3)):
@@ -917,8 +956,9 @@ func _make_foreground_tower(rng: RandomNumberGenerator, top_y: float, width: flo
 	# Shallow Z depth (<= 4.8) so the foreground slabs never touch the highway
 	# corridor at Z = -10.5 behind them.
 	var depth: float = clampf(width * rng.randf_range(0.34, 0.44), 2.8, 4.6)
-	_add_block(tower, Vector3(width, top_y - base_y, depth), Vector3(0.0, base_y + (top_y - base_y) * 0.5, 0.0), _tower_fore)
-	_add_block(tower, Vector3(width * 0.82, 2.0, depth * 0.92), Vector3(-width * 0.12, top_y + 0.8, -depth * 0.12), _tower_fore)
+	# Foreground framing towers taper as they rise (kept shallow in Z).
+	_add_taper(tower, width, width * rng.randf_range(0.78, 0.92), top_y - base_y, depth / maxf(width, 0.1), Vector3(0.0, base_y + (top_y - base_y) * 0.5, 0.0), _tower_fore, Vector3.ZERO, 4)
+	_add_taper(tower, width * 0.82, width * 0.5, 2.0, depth * 0.92 / maxf(width * 0.82, 0.1), Vector3(-width * 0.12, top_y + 0.8, -depth * 0.12), _tower_fore, Vector3.ZERO, 4)
 	_add_block(tower, Vector3(width * 1.06, 0.65, depth * 1.04), Vector3(0.0, top_y, 0.0), _structure_alt_mat)
 
 	# Foreground neon corner signage (kept modest so it frames rather than shouts).
@@ -1022,6 +1062,127 @@ func _add_motes(rng: RandomNumberGenerator) -> void:
 		mote.position = Vector3(rng.randf_range(-span * 0.5, span * 0.5), rng.randf_range(-17.0, 18.0), z)
 		add_child(mote)
 		_scroll(mote, 0.30 + frac * 0.95, 12.0, rng.randf_range(0.1, 0.4), rng.randf_range(0.2, 0.7))
+
+
+func _build_needle_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: float, width: float) -> void:
+	# Slender spire with a flared base and a long antenna needle (concept art).
+	var base_y := -54.0
+	var depth: float = width * 0.62
+	var shaft_w: float = width * 0.52
+	var total_h: float = top_y + 4.0 - base_y
+	_add_block(tower, Vector3(width * 1.35, total_h * 0.30, depth * 1.35), Vector3(0.0, base_y + total_h * 0.15, 0.0), _tower_mid)
+	# Slender tapered drum shaft (8-sided) rising out of the flared base.
+	_add_taper(tower, shaft_w * 1.15, shaft_w * 0.55, total_h * 0.55, depth * 0.8 / maxf(shaft_w * 1.15, 0.1), Vector3(0.0, base_y + total_h * 0.30 + total_h * 0.275, 0.0), _tower_near, Vector3.ZERO, 8)
+	_add_cylinder(tower, shaft_w * 0.62, 2.2, Vector3(0.0, top_y - 0.6, 0.0), _structure_alt_mat, Vector3.ZERO, depth / maxf(shaft_w * 1.24, 0.1), 8)
+	_add_mast(tower, _structure_alt_mat, Vector3(0.0, top_y + 0.4, 0.0), rng.randf_range(5.0, 8.0), 0.16)
+	_add_beacon(tower, Vector3(0.0, top_y + 0.55, depth * 0.3), 0.24, Color(1.0, 0.16, 0.22), 4.4)
+	var front: float = depth * 0.41 + 0.05
+	_add_block(tower, Vector3(0.09, total_h * 0.34, 0.06), Vector3(shaft_w * 0.3, base_y + total_h * 0.52, front), _neon_near["cyan"])
+	_add_block(tower, Vector3(width * 0.8, 0.12, 0.06), Vector3(0.0, base_y + total_h * 0.30 + 0.5, depth * 0.68), _neon_near["amber"])
+	_add_sign(tower, Vector2(width * 0.30, rng.randf_range(3.4, 5.2)), Vector3(0.0, top_y - 3.4, front), 0.0, _sign_color(rng), Vector2(1, 3), 1.3, rng.randf() * 60.0)
+	for side in [-1.0, 1.0]:
+		_add_strut(tower, Vector3(side * width * 0.72, base_y + 3.0, depth * 0.3), Vector3(side * shaft_w * 0.55, base_y + total_h * 0.30, depth * 0.3), 0.30, _structure_alt_mat)
+
+
+func _build_bridge_link_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: float, width: float) -> void:
+	# Twin slabs joined by skybridges (concept art, right-hand megastructure).
+	var base_y := -56.0
+	var depth: float = width * 0.60
+	var total_h: float = top_y - base_y
+	var slab_w: float = width * 0.34
+	var gap: float = width * 0.36
+	var h_l: float = total_h
+	var h_r: float = total_h * rng.randf_range(0.84, 0.94)
+	for side in [-1.0, 1.0]:
+		var sh: float = h_l if side < 0.0 else h_r
+		var sx: float = side * (gap * 0.5 + slab_w * 0.5)
+		_add_block(tower, Vector3(slab_w * 1.5, total_h * 0.22, depth * 1.25), Vector3(sx, base_y + total_h * 0.11, 0.0), _tower_mid)
+		# Tapered slab leaning into a crowned cap.
+		_add_taper(tower, slab_w, slab_w * rng.randf_range(0.66, 0.84), sh, depth / maxf(slab_w, 0.1), Vector3(sx, base_y + sh * 0.5, 0.0), _tower_near, Vector3.ZERO, 4)
+		_add_crown(tower, Vector3(sx, base_y + sh * 0.88, 0.0), slab_w * 0.8, slab_w * 0.5, sh * 0.12, depth * 0.7, _tower_mid)
+		_add_mast(tower, _structure_alt_mat, Vector3(sx, base_y + sh, 0.0), rng.randf_range(2.4, 4.2), 0.12)
+		_add_beacon(tower, Vector3(sx, base_y + sh + 0.3, depth * 0.3), 0.22, Color(1.0, 0.16, 0.22), 4.2)
+		_add_block(tower, Vector3(0.09, sh * 0.5, 0.06), Vector3(sx, base_y + sh * 0.5, depth * 0.5 + 0.05), _neon_near["magenta" if side > 0.0 else "cyan"])
+	for k in range(3):
+		var by: float = base_y + total_h * (0.52 + 0.16 * float(k))
+		var bw: float = gap + slab_w * 1.1
+		_add_block(tower, Vector3(bw, 1.15, depth * 0.62), Vector3(0.0, by, 0.0), _structure_mat)
+		_add_block(tower, Vector3(bw * 0.94, 0.10, 0.06), Vector3(0.0, by - 0.45, depth * 0.32), _neon_near[_pick_neon(rng)])
+		for w in range(6):
+			var wx: float = lerpf(-bw * 0.38, bw * 0.38, float(w) / 5.0)
+			_add_block(tower, Vector3(0.26, 0.20, 0.05), Vector3(wx, by + 0.08, depth * 0.32), _neon_mid["amber"] if w % 2 == 0 else _neon_mid["cyan"])
+
+
+func _build_pyramid_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: float, width: float) -> void:
+	# Unique archetype: a terraced ziggurat spire — wide podium, then a stepped
+	# pyramid of shrinking tiers capped by a tapered needle. Reads completely
+	# differently from every slab/twin in the skyline.
+	var base_y := -54.0
+	var depth: float = width * 0.82
+	var total_h: float = top_y + 3.0 - base_y
+	var podium_h: float = total_h * 0.26
+	_add_block(tower, Vector3(width * 1.6, podium_h, depth * 1.35), Vector3(0.0, base_y + podium_h * 0.5, 0.0), _tower_mid)
+	_add_block(tower, Vector3(width * 1.7, 0.18, 0.07), Vector3(0.0, base_y + podium_h - 0.6, depth * 0.69), _neon_near["amber"])
+	# Stepped tiers, each rotated slightly and offset, shrinking as they climb.
+	var tiers := 5
+	var tier_base_w: float = width * 1.15
+	var tier_top: float = top_y - 1.2
+	var tier_span: float = tier_top - (base_y + podium_h)
+	var tier_h: float = tier_span / float(tiers)
+	for i in range(tiers):
+		var t: float = float(i) / float(maxi(tiers - 1, 1))
+		var tw: float = lerpf(tier_base_w, width * 0.34, t)
+		var ty: float = base_y + podium_h + tier_h * (float(i) + 0.5)
+		var mat: Material = _tower_near if i % 2 == 0 else _tower_mid
+		_add_block(tower, Vector3(tw, tier_h * 1.06, depth * lerpf(1.02, 0.62, t)), Vector3(0.0, ty, 0.0), mat, Vector3(0.0, lerpf(-7.0, 7.0, t), 0.0))
+		# Neon terrace line on the front face of each tier.
+		_add_block(tower, Vector3(tw * 0.8, 0.09, 0.06), Vector3(0.0, ty + tier_h * 0.28, depth * lerpf(0.52, 0.32, t)), _neon_near[_pick_neon(rng)])
+	# Needle cap + beacon.
+	_add_taper(tower, width * 0.34, 0.10, 3.6, depth / maxf(width * 0.34, 0.1), Vector3(0.0, tier_top + 1.8, 0.0), _structure_alt_mat, Vector3.ZERO, 6)
+	_add_beacon(tower, Vector3(0.0, tier_top + 3.9, 0.0), 0.24, _beacon_color(rng), 4.6)
+	# Vertical sign catching the eye mid-climb.
+	_add_sign(tower, Vector2(width * 0.18, 4.6), Vector3(-width * 0.22, base_y + podium_h + tier_span * 0.38, depth * 0.46), 0.0, _sign_color(rng), Vector2(1, 3), 1.3, rng.randf() * 70.0)
+
+
+func _build_ring_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: float, width: float) -> void:
+	# Unique archetype: a cylindrical civic monolith with a glowing torus halo
+	# crowning it and a tapered drum shaft — the round tower in a boxy city.
+	var base_y := -56.0
+	var depth: float = width * 0.80
+	var total_h: float = top_y - base_y
+	# Podium + drum shaft.
+	_add_block(tower, Vector3(width * 1.5, total_h * 0.22, depth * 1.3), Vector3(0.0, base_y + total_h * 0.11, 0.0), _tower_mid)
+	var shaft_w: float = width * 0.92
+	var shaft_h: float = total_h * 0.62
+	_add_cylinder(tower, shaft_w * 0.5, shaft_h, Vector3(0.0, base_y + total_h * 0.22 + shaft_h * 0.5, 0.0), _tower_near, Vector3.ZERO, depth / maxf(shaft_w, 0.1), 14)
+	# Tapered drum shoulder easing into the crown.
+	var shoulder_y: float = base_y + total_h * 0.22 + shaft_h
+	_add_taper(tower, shaft_w, width * 0.52, 2.4, depth / maxf(shaft_w, 0.1), Vector3(0.0, shoulder_y + 1.2, 0.0), _tower_mid, Vector3.ZERO, 14)
+	# The halo: a bright torus ring around the crown, tilted slightly.
+	var crown_y: float = shoulder_y + 2.4
+	var ring_major: float = width * 0.62
+	_add_ring(tower, Vector3(0.0, crown_y + 1.4, 0.0), ring_major, 0.28, _neon_near["cyan"], Vector3(8.0, 0.0, 0.0))
+	_add_ring(tower, Vector3(0.0, crown_y + 1.4, 0.0), ring_major * 0.82, 0.12, _neon_near["magenta"], Vector3(-6.0, 18.0, 0.0))
+	# Crown drum + needle through the halo, beacon on top.
+	_add_cylinder(tower, width * 0.20, 3.2, Vector3(0.0, crown_y + 1.6, 0.0), _structure_alt_mat, Vector3.ZERO, 1.0, 10)
+	_add_taper(tower, width * 0.22, 0.08, 3.4, 1.0, Vector3(0.0, crown_y + 3.2 + 1.7, 0.0), _structure_alt_mat, Vector3.ZERO, 6)
+	_add_beacon(tower, Vector3(0.0, crown_y + 6.9, 0.0), 0.22, _beacon_color(rng), 4.4)
+	# Equatorial neon band around the drum + vertical sign on the podium.
+	_add_cylinder(tower, shaft_w * 0.5 + 0.06, 0.34, Vector3(0.0, base_y + total_h * 0.55, 0.0), _neon_near["amber"], Vector3.ZERO, depth / maxf(shaft_w, 0.1), 18)
+	_add_sign(tower, Vector2(width * 0.26, 4.2), Vector3(0.0, base_y + total_h * 0.14, depth * 0.66), 0.0, _sign_color(rng), Vector2(1, 3), 1.4, rng.randf() * 80.0)
+
+
+func _add_foreground_dust(rng: RandomNumberGenerator) -> void:
+	# Near-plane drifting specks between the camera and the playfield: they
+	# rush past faster than everything else, selling the depth of the city.
+	for i in range(26):
+		var z: float = rng.randf_range(4.0, 16.0)
+		var sz: float = rng.randf_range(0.05, 0.16)
+		var mote := _make_mote(rng, sz)
+		var span: float = _wrap_span(z, 14.0)
+		mote.position = Vector3(rng.randf_range(-span * 0.5, span * 0.5), rng.randf_range(-16.0, 17.0), z)
+		add_child(mote)
+		_scroll(mote, rng.randf_range(1.35, 1.8), 14.0, rng.randf_range(0.1, 0.45), rng.randf_range(0.25, 0.7))
 
 
 func _make_mote(rng: RandomNumberGenerator, size: float) -> MeshInstance3D:
@@ -1154,6 +1315,89 @@ func _add_block(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_
 	inst.mesh = mesh
 	inst.material_override = mat
 	inst.position = pos
+	inst.rotation_degrees = rot_deg
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(inst)
+	return inst
+
+
+# ---------------------------------------------------------------------------
+# Non-boxy silhouette helpers (tapered / twisted / cylindrical / crown / ring)
+# ---------------------------------------------------------------------------
+
+## Tapered shaft: a CylinderMesh with distinct top/bottom radii, optionally
+## scaled elliptical in X/Z so it reads as a slab rather than a drum.
+func _add_taper(parent: Node3D, bottom_w: float, top_w: float, height: float, depth_scale: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, segments: int = 8) -> MeshInstance3D:
+	var inst := MeshInstance3D.new()
+	inst.name = "Taper"
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = maxf(top_w * 0.5, 0.01)
+	mesh.bottom_radius = maxf(bottom_w * 0.5, 0.01)
+	mesh.height = height
+	mesh.radial_segments = segments
+	inst.mesh = mesh
+	inst.material_override = mat
+	inst.position = pos
+	inst.rotation_degrees = rot_deg
+	inst.scale = Vector3(1.0, 1.0, depth_scale)
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(inst)
+	return inst
+
+
+## Cylindrical shaft with optional ellipticity (scale.x vs scale.z).
+func _add_cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, depth_scale: float = 1.0, segments: int = 12) -> MeshInstance3D:
+	var inst := MeshInstance3D.new()
+	inst.name = "Cylinder"
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = segments
+	inst.mesh = mesh
+	inst.material_override = mat
+	inst.position = pos
+	inst.rotation_degrees = rot_deg
+	inst.scale = Vector3(1.0, 1.0, depth_scale)
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(inst)
+	return inst
+
+
+## Twisted stack: `steps` slabs, each rotated a little more than the last and
+## shrinking toward the top — the classic twisting-tower silhouette.
+func _add_twisted(parent: Node3D, base_w: float, top_w: float, total_h: float, depth: float, steps: int, twist_deg: float, pos: Vector3, mat: Material, top_mat: Material = null) -> void:
+	var step_h: float = total_h / float(maxi(steps, 1))
+	for i in range(steps):
+		var t: float = float(i) / float(maxi(steps - 1, 1))
+		var w: float = lerpf(base_w, top_w, t)
+		var y: float = pos.y + step_h * (float(i) + 0.5)
+		var m: Material = top_mat if (top_mat != null and i >= steps - 2) else mat
+		_add_block(parent, Vector3(w, step_h * 1.04, depth * lerpf(1.0, 0.78, t)), Vector3(pos.x, y, pos.z), m, Vector3(0.0, twist_deg * t, 0.0))
+
+
+## Crown cap: a short tapered collar plus (optionally) a beacon-lit spire tip.
+func _add_crown(parent: Node3D, center: Vector3, base_w: float, cap_w: float, cap_h: float, depth: float, mat: Material, spire_h: float = 0.0, spire_mat: Material = null, rng: RandomNumberGenerator = null) -> void:
+	_add_taper(parent, base_w, cap_w, cap_h, depth / maxf(base_w, 0.1), center + Vector3(0.0, cap_h * 0.5, 0.0), mat, Vector3.ZERO, 8)
+	if spire_h > 0.1:
+		var sm: Material = spire_mat if spire_mat != null else mat
+		_add_taper(parent, cap_w * 0.55, 0.06, spire_h, depth / maxf(base_w, 0.1), center + Vector3(0.0, cap_h + spire_h * 0.5, 0.0), sm, Vector3.ZERO, 6)
+		if rng != null:
+			_add_beacon(parent, center + Vector3(0.0, cap_h + spire_h + 0.25, 0.0), 0.18, _beacon_color(rng), 3.8)
+
+
+## Ring / torus crown: a glowing halo around a tower top (the "donut" civic tower).
+func _add_ring(parent: Node3D, center: Vector3, major: float, minor: float, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var inst := MeshInstance3D.new()
+	inst.name = "RingCrown"
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = maxf(major - minor, 0.05)
+	mesh.outer_radius = major + minor
+	mesh.rings = 24
+	mesh.ring_segments = 8
+	inst.mesh = mesh
+	inst.material_override = mat
+	inst.position = center
 	inst.rotation_degrees = rot_deg
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(inst)

@@ -27,13 +27,13 @@ const PLUME_PROFILE := [
 	Vector2(-0.85, 0.16),
 	Vector2(-1.0, 0.02),
 ]
-const REACTOR_LOCAL := Vector3(-3.0, -2.8, 4.3)
+const REACTOR_LOCAL := Vector3(-3.0, -2.75, 2.55)
 
-@export var max_hull_hp: int = 220
+@export var max_hull_hp: int = 460
 @export var reactor_multiplier: float = 2.0
 @export var reactor_multiplier_phase_two: float = 3.25
 @export var phase_two_threshold: float = 0.5
-@export var turret_hp: int = 8
+@export var turret_hp: int = 24
 @export var flyover_duration: float = 2.6
 @export var enter_duration: float = 3.2
 @export var turret_score: int = 500
@@ -41,7 +41,7 @@ const REACTOR_LOCAL := Vector3(-3.0, -2.8, 4.3)
 @export var orb_interval_phase_two: float = 2.1
 @export var enemy_bullet_scene: PackedScene = preload("res://scenes/enemy_bullet.tscn")
 
-var hull_hp: int = 220
+var hull_hp: int = 460
 var phase: int = 1
 
 var _entered: bool = false
@@ -202,8 +202,8 @@ func _compute_layout() -> void:
 	# there is ample flying room both above the tower and below the hull.
 	_scale = (view_w * VIEWPORT_WIDTH_FRACTION) / DESIGN_WIDTH
 	_anchor = Vector3(
-		rect.x + view_w * 0.54,
-		center_y + view_h * 0.13,
+		rect.x + view_w * 0.50,
+		center_y + view_h * 0.06,
 		0.0
 	)
 	# Both ends sit far enough off-screen that hull and plumes are fully hidden.
@@ -236,12 +236,12 @@ func get_escort_spawn_position() -> Vector3:
 func _build_mesh() -> void:
 	_hull_root = Node3D.new()
 	_hull_root.name = "DreadnoughtHull"
-	_hull_root.scale = Vector3.ONE * _scale
+	_hull_root.scale = Vector3(_scale, _scale * 1.45, _scale)
 	add_child(_hull_root)
 
 	_palette = ShipPalette.new(
-		Color(0.21, 0.23, 0.29),
-		Color(0.075, 0.082, 0.115),
+		Color(0.30, 0.34, 0.45),
+		Color(0.13, 0.15, 0.22),
 		Color(0.78, 0.12, 0.52),
 		Color(0.14, 0.78, 1.0)
 	)
@@ -260,140 +260,227 @@ func _build_mesh() -> void:
 	builder.name = "Builder"
 	_hull_root.add_child(builder)
 
-	# ---- Main gunmetal hull (nose at -X, stern at +X) ----
-	builder.add_lofted_body("MainHull", [
-		{"x": -23.0, "y": 0.15, "h": 0.36, "w": 0.6, "top_bevel": 0.5, "bot_bevel": 0.5, "chine_h": 0.45},
-		{"x": -20.5, "y": 0.12, "h": 1.25, "w": 2.0, "top_bevel": 0.46, "bot_bevel": 0.56, "chine_h": 0.44},
-		{"x": -16.0, "y": 0.10, "h": 2.25, "w": 3.6, "top_bevel": 0.44, "bot_bevel": 0.58, "chine_h": 0.44},
-		{"x": -10.0, "y": 0.12, "h": 3.35, "w": 5.6, "top_bevel": 0.42, "bot_bevel": 0.58, "chine_h": 0.42},
-		{"x":  -3.0, "y": 0.18, "h": 4.35, "w": 7.2, "top_bevel": 0.40, "bot_bevel": 0.58, "chine_h": 0.42},
-		{"x":   5.0, "y": 0.22, "h": 5.20, "w": 8.4, "top_bevel": 0.40, "bot_bevel": 0.58, "chine_h": 0.42},
-		{"x":  13.0, "y": 0.28, "h": 5.60, "w": 8.8, "top_bevel": 0.42, "bot_bevel": 0.58, "chine_h": 0.42},
-		{"x":  19.5, "y": 0.32, "h": 5.20, "w": 7.6, "top_bevel": 0.46, "bot_bevel": 0.58, "chine_h": 0.44},
-		{"x":  23.5, "y": 0.35, "h": 3.80, "w": 5.6, "top_bevel": 0.52, "bot_bevel": 0.6, "chine_h": 0.46},
-	], Vector3.ZERO, _palette.primary_mat, Vector3.ZERO, true)
+	# ===== Concept silhouette: long faceted wedge-prowed battleship =====
+	# Lower hull band (deep belly, faceted flat shading for plate edges).
+	builder.add_lofted_body("LowerHull", [
+		{"x": -22.5, "y": -0.55, "h": 0.55, "w": 1.1, "top_bevel": 0.55, "bot_bevel": 0.35, "chine_h": 0.40},
+		{"x": -18.0, "y": -0.75, "h": 1.35, "w": 2.6, "top_bevel": 0.52, "bot_bevel": 0.40, "chine_h": 0.42},
+		{"x": -11.0, "y": -0.85, "h": 2.10, "w": 4.6, "top_bevel": 0.50, "bot_bevel": 0.44, "chine_h": 0.42},
+		{"x":  -2.0, "y": -0.85, "h": 2.55, "w": 6.2, "top_bevel": 0.50, "bot_bevel": 0.46, "chine_h": 0.42},
+		{"x":   8.0, "y": -0.80, "h": 2.75, "w": 7.2, "top_bevel": 0.52, "bot_bevel": 0.48, "chine_h": 0.42},
+		{"x":  17.0, "y": -0.70, "h": 2.45, "w": 6.8, "top_bevel": 0.54, "bot_bevel": 0.50, "chine_h": 0.44},
+		{"x":  22.5, "y": -0.55, "h": 1.70, "w": 5.2, "top_bevel": 0.58, "bot_bevel": 0.54, "chine_h": 0.46},
+	], Vector3.ZERO, _palette.secondary_mat, Vector3.ZERO, false)
 
-	# ---- Dark belly keel ----
-	builder.add_lofted_body("BellyKeel", [
-		{"x": -17.5, "y": -0.90, "h": 0.70, "w": 2.8, "top_bevel": 0.8, "bot_bevel": 0.5, "chine_h": 0.4},
-		{"x": -10.0, "y": -1.30, "h": 1.25, "w": 4.6, "top_bevel": 0.8, "bot_bevel": 0.5, "chine_h": 0.4},
-		{"x":  -1.0, "y": -1.55, "h": 1.60, "w": 6.2, "top_bevel": 0.8, "bot_bevel": 0.52, "chine_h": 0.4},
-		{"x":   9.0, "y": -1.60, "h": 1.65, "w": 6.6, "top_bevel": 0.8, "bot_bevel": 0.52, "chine_h": 0.4},
-		{"x":  17.5, "y": -1.45, "h": 1.25, "w": 5.4, "top_bevel": 0.8, "bot_bevel": 0.54, "chine_h": 0.4},
-		{"x":  22.0, "y": -1.10, "h": 0.70, "w": 4.0, "top_bevel": 0.8, "bot_bevel": 0.56, "chine_h": 0.4},
-	], Vector3.ZERO, _palette.secondary_mat, Vector3.ZERO, true)
+	# Thick central hull band: fills the mid-height so the ship reads as a
+	# deep battleship hull instead of two thin skins.
+	builder.add_lofted_body("MidHull", [
+		{"x": -21.5, "y": 0.05, "h": 0.85, "w": 1.7, "top_bevel": 0.52, "bot_bevel": 0.55, "chine_h": 0.42},
+		{"x": -16.0, "y": 0.10, "h": 1.85, "w": 3.3, "top_bevel": 0.50, "bot_bevel": 0.56, "chine_h": 0.42},
+		{"x":  -8.0, "y": 0.12, "h": 2.75, "w": 5.2, "top_bevel": 0.48, "bot_bevel": 0.57, "chine_h": 0.42},
+		{"x":   2.0, "y": 0.15, "h": 3.30, "w": 6.8, "top_bevel": 0.48, "bot_bevel": 0.58, "chine_h": 0.42},
+		{"x":  12.0, "y": 0.18, "h": 3.70, "w": 8.0, "top_bevel": 0.50, "bot_bevel": 0.58, "chine_h": 0.42},
+		{"x":  20.0, "y": 0.18, "h": 3.20, "w": 7.2, "top_bevel": 0.54, "bot_bevel": 0.60, "chine_h": 0.44},
+		{"x":  23.5, "y": 0.15, "h": 2.20, "w": 5.4, "top_bevel": 0.58, "bot_bevel": 0.62, "chine_h": 0.46},
+	], Vector3.ZERO, _palette.primary_mat, Vector3.ZERO, false)
 
-	# ---- Armored prow ram under the nose ----
-	builder.add_lofted_body("ProwRam", [
-		{"x": -24.2, "y": -0.55, "h": 0.22, "w": 0.5, "top_bevel": 0.5, "bot_bevel": 0.5, "chine_h": 0.5},
-		{"x": -21.0, "y": -0.62, "h": 0.65, "w": 1.6, "top_bevel": 0.55, "bot_bevel": 0.5, "chine_h": 0.45},
-		{"x": -16.0, "y": -0.70, "h": 0.95, "w": 3.2, "top_bevel": 0.62, "bot_bevel": 0.52, "chine_h": 0.42},
-		{"x": -12.0, "y": -0.75, "h": 0.80, "w": 3.8, "top_bevel": 0.72, "bot_bevel": 0.56, "chine_h": 0.4},
+	# Upper hull band: deepens aft so the ship reads tall, not a flat pancake.
+	builder.add_lofted_body("UpperHull", [
+		{"x": -23.0, "y": 0.55, "h": 0.30, "w": 0.7, "top_bevel": 0.50, "bot_bevel": 0.55, "chine_h": 0.45},
+		{"x": -20.0, "y": 0.55, "h": 1.05, "w": 1.9, "top_bevel": 0.46, "bot_bevel": 0.58, "chine_h": 0.44},
+		{"x": -14.0, "y": 0.62, "h": 1.95, "w": 3.4, "top_bevel": 0.44, "bot_bevel": 0.58, "chine_h": 0.44},
+		{"x":  -6.0, "y": 0.70, "h": 2.75, "w": 5.2, "top_bevel": 0.42, "bot_bevel": 0.58, "chine_h": 0.42},
+		{"x":   3.0, "y": 0.78, "h": 3.35, "w": 6.8, "top_bevel": 0.42, "bot_bevel": 0.58, "chine_h": 0.42},
+		{"x":  12.0, "y": 0.85, "h": 3.75, "w": 8.0, "top_bevel": 0.44, "bot_bevel": 0.58, "chine_h": 0.42},
+		{"x":  19.0, "y": 0.85, "h": 3.45, "w": 7.4, "top_bevel": 0.48, "bot_bevel": 0.60, "chine_h": 0.44},
+		{"x":  23.5, "y": 0.75, "h": 2.40, "w": 5.6, "top_bevel": 0.54, "bot_bevel": 0.62, "chine_h": 0.46},
+	], Vector3.ZERO, _palette.primary_mat, Vector3.ZERO, false)
+
+	# ---- Layered wedge prow: three stacked, downturned plates tapering to a ram tip ----
+	builder.add_lofted_body("ProwPlateTop", [
+		{"x": -23.6, "y": 0.28, "h": 0.16, "w": 0.42, "top_bevel": 0.5, "bot_bevel": 0.5, "chine_h": 0.5},
+		{"x": -20.5, "y": 0.52, "h": 0.42, "w": 1.35, "top_bevel": 0.48, "bot_bevel": 0.60, "chine_h": 0.45},
+		{"x": -15.5, "y": 0.78, "h": 0.85, "w": 2.6, "top_bevel": 0.48, "bot_bevel": 0.60, "chine_h": 0.45},
+	], Vector3.ZERO, _palette.primary_mat, Vector3.ZERO, false)
+	builder.add_lofted_body("ProwPlateMid", [
+		{"x": -24.4, "y": -0.28, "h": 0.18, "w": 0.38, "top_bevel": 0.5, "bot_bevel": 0.5, "chine_h": 0.5},
+		{"x": -20.0, "y": -0.42, "h": 0.52, "w": 1.55, "top_bevel": 0.48, "bot_bevel": 0.52, "chine_h": 0.45},
+		{"x": -14.5, "y": -0.28, "h": 0.95, "w": 3.0, "top_bevel": 0.48, "bot_bevel": 0.54, "chine_h": 0.45},
 	], Vector3.ZERO, _palette.dark_frame_mat, Vector3.ZERO, false)
+	builder.add_lofted_body("ProwRamKeel", [
+		{"x": -25.2, "y": -0.85, "h": 0.14, "w": 0.30, "top_bevel": 0.5, "bot_bevel": 0.5, "chine_h": 0.5},
+		{"x": -21.5, "y": -0.95, "h": 0.38, "w": 1.15, "top_bevel": 0.5, "bot_bevel": 0.42, "chine_h": 0.45},
+		{"x": -16.5, "y": -1.05, "h": 0.55, "w": 2.3, "top_bevel": 0.5, "bot_bevel": 0.45, "chine_h": 0.45},
+	], Vector3.ZERO, _palette.secondary_mat, Vector3.ZERO, false)
+	# Short cyan prow chevron accents (segmented, not full-length bars).
+	builder.add_box("ProwChevron_A", Vector3(1.1, 0.11, 0.10), Vector3(-19.5, 0.35, 1.18), cyan_glow, Vector3(0.0, 0.0, 24.0))
+	builder.add_box("ProwChevron_B", Vector3(0.85, 0.11, 0.10), Vector3(-18.1, 0.02, 1.42), cyan_glow, Vector3(0.0, 0.0, 24.0))
 
-	# ---- Dorsal superstructure & command tower ----
-	builder.add_box("DeckArmor_A", Vector3(19.0, 0.80, 5.4), Vector3(4.0, 2.75, 0.0), _palette.primary_mat)
-	builder.add_box("DeckArmor_B", Vector3(12.0, 0.60, 4.2), Vector3(7.0, 3.45, 0.0), _palette.secondary_mat)
-	builder.add_box("CommandTower", Vector3(3.8, 1.50, 3.6), Vector3(9.6, 4.40, 0.0), _palette.primary_mat)
-	builder.add_box("BridgeCap", Vector3(2.8, 0.50, 2.8), Vector3(9.6, 5.30, 0.0), _palette.secondary_mat)
-	builder.add_box("BridgeWindows", Vector3(2.1, 0.20, 0.16), Vector3(8.65, 5.10, 1.46), cyan_glow)
-	builder.add_box("BridgeWindowsFront", Vector3(0.16, 0.20, 2.0), Vector3(7.72, 5.10, 0.0), cyan_glow)
-	builder.add_box("ForeBridge", Vector3(4.4, 0.55, 3.2), Vector3(-3.2, 3.35, 0.0), _palette.secondary_mat)
-	builder.add_box("ForeBridgeStrip", Vector3(3.4, 0.14, 0.12), Vector3(-3.2, 3.44, 1.68), magenta_glow)
+	# ---- Stepped dorsal deck: three lofted tiers rising aft (flat faceted) ----
+	builder.add_lofted_body("DeckFore", [
+		{"x": -13.5, "y": 1.85, "h": 0.35, "w": 3.4, "top_bevel": 0.62, "bot_bevel": 0.90, "chine_h": 0.35},
+		{"x": -6.0, "y": 2.05, "h": 0.55, "w": 4.4, "top_bevel": 0.60, "bot_bevel": 0.90, "chine_h": 0.35},
+		{"x": -1.5, "y": 2.20, "h": 0.62, "w": 4.8, "top_bevel": 0.60, "bot_bevel": 0.90, "chine_h": 0.35},
+	], Vector3.ZERO, _palette.primary_mat, Vector3.ZERO, false)
+	builder.add_lofted_body("DeckMid", [
+		{"x": -1.0, "y": 2.85, "h": 0.45, "w": 5.2, "top_bevel": 0.58, "bot_bevel": 0.90, "chine_h": 0.35},
+		{"x":  7.0, "y": 3.10, "h": 0.70, "w": 6.0, "top_bevel": 0.58, "bot_bevel": 0.90, "chine_h": 0.35},
+		{"x": 13.5, "y": 3.20, "h": 0.72, "w": 6.0, "top_bevel": 0.58, "bot_bevel": 0.90, "chine_h": 0.35},
+	], Vector3.ZERO, _palette.secondary_mat, Vector3.ZERO, false)
+	builder.add_lofted_body("DeckAft", [
+		{"x": 12.5, "y": 3.85, "h": 0.55, "w": 5.6, "top_bevel": 0.56, "bot_bevel": 0.90, "chine_h": 0.35},
+		{"x": 20.0, "y": 3.95, "h": 0.65, "w": 5.8, "top_bevel": 0.56, "bot_bevel": 0.90, "chine_h": 0.35},
+		{"x": 23.0, "y": 3.80, "h": 0.40, "w": 4.6, "top_bevel": 0.56, "bot_bevel": 0.90, "chine_h": 0.35},
+	], Vector3.ZERO, _palette.primary_mat, Vector3.ZERO, false)
+	# Short deck-edge running strips (dashes, mostly cyan).
+	for i in range(3):
+		builder.add_box("DeckDash_%d" % i, Vector3(1.5, 0.10, 0.10), Vector3(-8.0 + float(i) * 6.5, 2.42, 2.55), cyan_glow, Vector3(0.0, 0.0, 4.0))
+	builder.add_box("DeckDashMag_%d" % 0, Vector3(1.3, 0.10, 0.10), Vector3(6.0, 3.52, 3.05), magenta_glow, Vector3(0.0, 0.0, 3.0))
 
-	# VLS / vent cells along the forward deck.
+	# ---- Aft command tower (concept: ~3/4 aft, bridge windows, masts) ----
+	builder.add_lofted_body("CommandTower", [
+		{"x": 8.2, "y": 4.15, "h": 0.9, "w": 3.2, "top_bevel": 0.60, "bot_bevel": 0.88, "chine_h": 0.35},
+		{"x": 10.2, "y": 4.75, "h": 1.7, "w": 3.8, "top_bevel": 0.55, "bot_bevel": 0.88, "chine_h": 0.35},
+		{"x": 12.2, "y": 4.80, "h": 1.7, "w": 3.8, "top_bevel": 0.55, "bot_bevel": 0.88, "chine_h": 0.35},
+		{"x": 13.8, "y": 4.35, "h": 1.0, "w": 3.0, "top_bevel": 0.60, "bot_bevel": 0.86, "chine_h": 0.35},
+	], Vector3.ZERO, _palette.primary_mat, Vector3.ZERO, false)
+	builder.add_lofted_body("BridgeCap", [
+		{"x": 9.4, "y": 5.65, "h": 0.35, "w": 3.0, "top_bevel": 0.55, "bot_bevel": 0.88, "chine_h": 0.35},
+		{"x": 12.4, "y": 5.65, "h": 0.35, "w": 3.0, "top_bevel": 0.55, "bot_bevel": 0.88, "chine_h": 0.35},
+	], Vector3.ZERO, _palette.secondary_mat, Vector3.ZERO, false)
+	# Bridge window band: short cyan segments on the camera flank + front slit.
+	for i in range(3):
+		builder.add_box("BridgeWin_%d" % i, Vector3(0.62, 0.16, 0.10), Vector3(9.7 + float(i) * 0.85, 5.22, 1.94), cyan_glow)
+	builder.add_box("BridgeWinFront", Vector3(0.10, 0.16, 1.7), Vector3(8.35, 5.18, 0.0), cyan_glow)
+	builder.add_cylinder("Mast", 0.05, 0.08, 1.9, Vector3(11.3, 6.55, 0.0), _palette.dark_frame_mat)
+	builder.add_box("MastCrossbar", Vector3(1.3, 0.07, 0.07), Vector3(11.3, 7.05, 0.0), _palette.dark_frame_mat)
+	builder.add_sphere("MastBeacon", 0.12, Vector3.ONE, Vector3(11.3, 7.55, 0.0), magenta_glow)
+	builder.add_cylinder("Antenna_A", 0.03, 0.05, 1.3, Vector3(9.2, 6.15, 0.7), _palette.dark_frame_mat)
+	builder.add_cylinder("Antenna_B", 0.03, 0.05, 1.0, Vector3(13.2, 6.05, -0.6), _palette.dark_frame_mat)
+
+	# Forward bridge blister + VLS cells (keep clear of turret corridor x[-9.65,-6.15]).
+	builder.add_lofted_body("ForeBridge", [
+		{"x": -5.8, "y": 2.85, "h": 0.45, "w": 3.0, "top_bevel": 0.58, "bot_bevel": 0.88, "chine_h": 0.35},
+		{"x": -3.4, "y": 3.05, "h": 0.65, "w": 3.4, "top_bevel": 0.58, "bot_bevel": 0.88, "chine_h": 0.35},
+	], Vector3.ZERO, _palette.secondary_mat, Vector3.ZERO, false)
+	builder.add_box("ForeBridgeStrip", Vector3(1.4, 0.11, 0.10), Vector3(-4.4, 3.30, 1.72), cyan_glow)
 	for i in range(4):
-		builder.add_box("VlsCell_%d" % i, Vector3(0.72, 0.46, 2.2), Vector3(-4.9 + float(i) * 1.02, 3.28, 0.0), _palette.dark_frame_mat)
-		builder.add_box("VlsGlow_%d" % i, Vector3(0.34, 0.1, 0.3), Vector3(-4.9 + float(i) * 1.02, 3.54, 1.0), cyan_glow)
+		builder.add_box("VlsCell_%d" % i, Vector3(0.66, 0.36, 1.7), Vector3(-11.8 + float(i) * 0.95, 2.30, 0.0), _palette.dark_frame_mat)
+		builder.add_sphere("VlsDot_%d" % i, 0.09, Vector3.ONE, Vector3(-11.8 + float(i) * 0.95, 2.52, 0.88), cyan_glow)
 
-	# Vent blister behind the forward turret.
-	builder.add_box("VentBlister", Vector3(2.4, 0.5, 3.2), Vector3(-11.0, 1.95, 0.0), _palette.secondary_mat)
+	# ---- Segmented, angled flank armor plates (+Z camera side) ----
+	# Short overlapping plates with varied tilt/height instead of flat slabs + long bars.
+	var flank_specs: Array = [
+		[-16.5, 0.55, 2.05, 1.05, -7.0], [-11.5, 0.35, 2.85, 0.95, 5.0], [-6.0, 0.75, 3.70, 1.15, -4.0],
+		[-0.5, 0.95, 4.10, 1.25, 3.0], [5.0, 0.65, 4.50, 1.10, -5.0], [10.5, 1.05, 4.70, 1.30, 4.0],
+		[16.0, 0.80, 4.10, 1.10, -3.0], [20.5, 0.45, 3.30, 0.85, 6.0],
+	]
+	for i in range(flank_specs.size()):
+		var fs: Array = flank_specs[i]
+		var fx: float = float(fs[0])
+		var fy: float = float(fs[1])
+		var fz: float = float(fs[2])
+		var fmat: Material = _palette.secondary_mat if i % 2 == 0 else _palette.primary_mat
+		builder.add_box("FlankPlate_%d" % i, Vector3(float(fs[2]), float(fs[3]), 0.34), Vector3(fx, fy, fz), fmat, Vector3(0.0, 0.0, float(fs[4])))
+		# One short accent dash per plate, alternating cyan (mostly) / magenta / amber.
+		var dash_mat: Material = cyan_glow
+		if i == 3:
+			dash_mat = magenta_glow
+		elif i == 6:
+			dash_mat = amber_glow
+		builder.add_box("FlankDash_%d" % i, Vector3(1.15, 0.10, 0.10), Vector3(fx, fy - float(fs[3]) * 0.62, fz + 0.22), dash_mat, Vector3(0.0, 0.0, float(fs[4])))
 
-	# Mast, antennas, and beacon on the command tower.
-	builder.add_cylinder("Mast", 0.06, 0.09, 1.8, Vector3(11.0, 5.15, 0.0), _palette.dark_frame_mat)
-	builder.add_box("MastCrossbar", Vector3(1.2, 0.08, 0.08), Vector3(11.0, 5.72, 0.0), _palette.dark_frame_mat)
-	builder.add_sphere("MastBeacon", 0.13, Vector3.ONE, Vector3(11.0, 6.05, 0.0), magenta_glow)
-	builder.add_cylinder("Antenna_A", 0.035, 0.06, 1.35, Vector3(5.2, 4.4, 0.8), _palette.dark_frame_mat)
-	builder.add_cylinder("Antenna_B", 0.035, 0.06, 1.1, Vector3(3.9, 4.25, -0.9), _palette.dark_frame_mat)
+	# ---- Shoulder sponson with glowing tip engine pod (concept top-view shoulder) ----
+	builder.add_lofted_body("ShoulderSponson", [
+		{"x": 11.0, "y": 0.55, "h": 1.15, "w": 1.5, "top_bevel": 0.52, "bot_bevel": 0.52, "chine_h": 0.40},
+		{"x": 16.5, "y": 0.65, "h": 1.35, "w": 2.0, "top_bevel": 0.52, "bot_bevel": 0.52, "chine_h": 0.40},
+		{"x": 20.5, "y": 0.60, "h": 0.85, "w": 1.4, "top_bevel": 0.52, "bot_bevel": 0.52, "chine_h": 0.40},
+	], Vector3(0.0, 0.0, 4.35), _palette.secondary_mat, Vector3.ZERO, false)
+	builder.add_lathe_body("SponsonPod", [
+		Vector2(-1.15, 0.18), Vector2(-0.55, 0.42), Vector2(0.55, 0.42), Vector2(1.05, 0.30), Vector2(1.30, 0.10),
+	], Vector3(16.2, 0.65, 5.45), _palette.dark_frame_mat, 16)
+	builder.add_sphere("SponsonGlow", 0.17, Vector3(1.6, 1.0, 1.0), Vector3(15.0, 0.65, 5.45), cyan_glow)
 
-	# ---- Flank armor plates on the camera-facing side (+Z) ----
-	builder.add_box("FlankPlate_A", Vector3(5.0, 1.10, 0.42), Vector3(-6.5, 0.35, 3.25), _palette.secondary_mat)
-	builder.add_box("FlankPlate_B", Vector3(5.4, 1.30, 0.46), Vector3(1.0, 0.50, 3.95), _palette.primary_mat)
-	builder.add_box("FlankPlate_C", Vector3(5.8, 1.40, 0.46), Vector3(9.0, 0.60, 4.35), _palette.secondary_mat)
-	builder.add_box("FlankPlate_D", Vector3(4.6, 1.20, 0.42), Vector3(16.5, 0.60, 4.05), _palette.primary_mat)
-	builder.add_box("FlankPlate_E", Vector3(4.0, 0.70, 0.36), Vector3(-14.0, 0.15, 2.25), _palette.secondary_mat)
+	# ---- Belly keel + reactor bay bulge (reactor itself built in _build_reactor) ----
+	builder.add_lofted_body("BellyKeel", [
+		{"x": -16.0, "y": -1.55, "h": 0.55, "w": 2.6, "top_bevel": 0.88, "bot_bevel": 0.45, "chine_h": 0.38},
+		{"x":  -6.0, "y": -1.85, "h": 0.85, "w": 4.4, "top_bevel": 0.88, "bot_bevel": 0.42, "chine_h": 0.38},
+		{"x":   4.0, "y": -1.90, "h": 0.90, "w": 5.2, "top_bevel": 0.88, "bot_bevel": 0.44, "chine_h": 0.38},
+		{"x":  14.0, "y": -1.75, "h": 0.75, "w": 4.6, "top_bevel": 0.88, "bot_bevel": 0.46, "chine_h": 0.38},
+		{"x":  21.0, "y": -1.45, "h": 0.45, "w": 3.2, "top_bevel": 0.88, "bot_bevel": 0.50, "chine_h": 0.38},
+	], Vector3.ZERO, _palette.dark_frame_mat, Vector3.ZERO, false)
+	builder.add_lofted_body("ReactorBay", [
+		{"x": -5.6, "y": -2.45, "h": 1.15, "w": 3.4, "top_bevel": 0.62, "bot_bevel": 0.40, "chine_h": 0.38},
+		{"x": -3.0, "y": -2.70, "h": 1.45, "w": 4.1, "top_bevel": 0.62, "bot_bevel": 0.36, "chine_h": 0.38},
+		{"x": -0.4, "y": -2.45, "h": 1.15, "w": 3.4, "top_bevel": 0.62, "bot_bevel": 0.40, "chine_h": 0.38},
+	], Vector3(0.0, 0.0, 1.15), _palette.secondary_mat, Vector3.ZERO, false)
+	builder.add_box("ReactorBayDash_L", Vector3(1.0, 0.10, 0.10), Vector3(-5.2, -2.30, 3.05), cyan_glow)
+	builder.add_box("ReactorBayDash_R", Vector3(1.0, 0.10, 0.10), Vector3(-0.8, -2.30, 3.05), magenta_glow)
 
-	# ---- Cyan & magenta emissive strips ----
-	builder.add_box("Strip_Lower_Magenta_A", Vector3(5.0, 0.13, 0.1), Vector3(-6.5, -0.85, 3.52), magenta_glow)
-	builder.add_box("Strip_Lower_Cyan_B", Vector3(5.5, 0.13, 0.1), Vector3(1.0, -0.95, 4.24), cyan_glow)
-	builder.add_box("Strip_Lower_Magenta_C", Vector3(5.8, 0.13, 0.1), Vector3(9.0, -1.0, 4.64), magenta_glow)
-	builder.add_box("Strip_Lower_Cyan_D", Vector3(4.6, 0.13, 0.1), Vector3(16.5, -0.95, 4.32), cyan_glow)
-	builder.add_box("Strip_Upper_Cyan_A", Vector3(4.2, 0.12, 0.1), Vector3(-5.5, 0.85, 3.42), cyan_glow)
-	builder.add_box("Strip_Upper_Cyan_B", Vector3(4.8, 0.12, 0.1), Vector3(8.5, 0.95, 4.62), cyan_glow)
-	builder.add_box("Strip_Prow_Magenta", Vector3(3.6, 0.12, 0.1), Vector3(-14.5, 0.42, 2.42), magenta_glow)
-	builder.add_box("Strip_Belly_Cyan", Vector3(7.0, 0.1, 0.1), Vector3(8.0, -2.18, 3.95), cyan_glow)
-	builder.add_box("Strip_Belly_Magenta", Vector3(5.0, 0.1, 0.1), Vector3(-8.0, -1.7, 2.95), magenta_glow)
-	builder.add_box("Prow_Chevron", Vector3(0.14, 1.0, 0.14), Vector3(-19.0, 0.2, 0.63), cyan_glow, Vector3(0.0, 0.0, 35.0))
-
-	# ---- Running lights / windows along the flank ----
+	# ---- Small running lights along flank (short segments) ----
 	var lights: Array = [
-		[-12.0, 0.35, 2.50, 0], [-11.1, 0.55, 2.66, 1], [-9.0, 0.72, 3.10, 0], [-8.1, 0.78, 3.16, 2],
-		[-4.0, 0.55, 3.52, 0], [-3.2, 0.76, 3.62, 0], [-1.0, 0.45, 3.92, 1], [0.2, 0.70, 4.12, 2],
-		[3.5, 0.50, 4.22, 0], [4.4, 0.76, 4.28, 0], [6.0, 0.50, 4.36, 1], [7.0, 0.80, 4.42, 0],
-		[10.5, 0.45, 4.50, 2], [11.6, 0.72, 4.54, 0], [14.0, 0.50, 4.26, 1], [15.0, 0.76, 4.20, 0],
-		[18.5, 0.50, 3.88, 0], [19.5, 0.35, 3.74, 2],
+		[-15.0, 0.30, 2.25, 0], [-12.5, 0.95, 2.75, 1], [-9.5, 0.15, 3.25, 0], [-6.5, 1.25, 3.75, 0],
+		[-3.5, 0.35, 4.05, 2], [0.5, 1.35, 4.40, 0], [3.5, 0.45, 4.60, 0], [7.0, 1.30, 4.75, 1],
+		[11.0, 0.55, 4.80, 0], [14.0, 1.35, 4.60, 0], [18.0, 0.60, 4.10, 2], [20.5, 1.05, 3.45, 0],
 	]
 	for i in range(lights.size()):
 		var d: Array = lights[i]
-		var mat: Material = cyan_glow
+		var lmat: Material = cyan_glow
 		if int(d[3]) == 1:
-			mat = magenta_glow
+			lmat = magenta_glow
 		elif int(d[3]) == 2:
-			mat = amber_glow
-		builder.add_box("Window_%d" % i, Vector3(0.58, 0.16, 0.12), Vector3(float(d[0]), float(d[1]), float(d[2])), mat)
+			lmat = amber_glow
+		builder.add_box("Window_%d" % i, Vector3(0.42, 0.13, 0.10), Vector3(float(d[0]), float(d[1]), float(d[2])), lmat)
 
-	# ---- Stern engine block & orange-violet thrusters ----
-	builder.add_box("EngineBlock", Vector3(2.2, 3.2, 6.2), Vector3(22.2, 0.4, 0.0), _palette.dark_frame_mat)
-	builder.add_box("EngineBlockStripe", Vector3(0.16, 0.6, 5.0), Vector3(23.35, 1.4, 0.0), magenta_glow)
+	# ---- Stern cluster: tapered engine block + 2x2 blue nozzle bells (concept inset) ----
+	builder.add_lofted_body("EngineBlock", [
+		{"x": 20.5, "y": 0.35, "h": 2.6, "w": 5.4, "top_bevel": 0.58, "bot_bevel": 0.60, "chine_h": 0.42},
+		{"x": 23.0, "y": 0.40, "h": 3.1, "w": 6.2, "top_bevel": 0.58, "bot_bevel": 0.60, "chine_h": 0.42},
+		{"x": 24.6, "y": 0.42, "h": 2.9, "w": 5.8, "top_bevel": 0.58, "bot_bevel": 0.60, "chine_h": 0.42},
+	], Vector3.ZERO, _palette.dark_frame_mat, Vector3.ZERO, false)
+	builder.add_box("EngineStripe", Vector3(0.14, 0.45, 3.6), Vector3(24.68, 1.55, 0.0), cyan_glow)
 
 	var nozzle_profile := [
-		Vector2(0.00, 0.52),
-		Vector2(0.35, 0.60),
-		Vector2(0.70, 0.74),
-		Vector2(0.95, 0.86),
-		Vector2(1.05, 0.80),
+		Vector2(0.00, 0.62),
+		Vector2(0.35, 0.72),
+		Vector2(0.70, 0.88),
+		Vector2(0.95, 1.00),
+		Vector2(1.05, 0.92),
 	]
+	# Blue-cyan plasma (matches concept engine glow), violet only deep inside the core.
 	var plume_outer_mat := _make_plume_mat(
-		Color(1.0, 0.80, 0.42),
-		Color(0.55, 0.24, 1.0),
+		Color(0.55, 0.90, 1.0),
+		Color(0.10, 0.45, 1.0),
 		1.05, 3.2, 0.55, 28.0, 0.1
 	)
 	var plume_inner_mat := _make_plume_mat(
-		Color(1.0, 0.95, 0.86),
-		Color(0.85, 0.40, 1.0),
+		Color(0.92, 0.99, 1.0),
+		Color(0.45, 0.55, 1.0),
 		1.25, 2.4, 0.30, 40.0, 0.37
 	)
 
-	var nozzles_z: Array[float] = [-2.1, 0.0, 2.1]
-	for i in range(nozzles_z.size()):
-		var z: float = nozzles_z[i]
-		builder.add_lathe_body("Nozzle_%d" % i, nozzle_profile, Vector3(22.8, 0.4, z), _palette.secondary_mat, 18)
-		var po := builder.add_lathe_body("PlumeOuter_%d" % i, PLUME_PROFILE, Vector3(24.0, 0.4, z), plume_outer_mat, 18, Vector3(0.0, 180.0, 0.0))
-		# Compact flames: short and narrow so the stern doesn't dominate the view.
-		var base_o := Vector3(4.4, 0.80, 0.80)
+	var nozzle_slots: Array = [
+		Vector3(24.3, 1.25, -1.55), Vector3(24.3, 1.25, 1.55),
+		Vector3(24.3, -0.45, -1.55), Vector3(24.3, -0.45, 1.55),
+	]
+	for i in range(nozzle_slots.size()):
+		var slot: Vector3 = nozzle_slots[i]
+		builder.add_lathe_body("Nozzle_%d" % i, nozzle_profile, slot, _palette.secondary_mat, 18)
+		var po := builder.add_lathe_body("PlumeOuter_%d" % i, PLUME_PROFILE, slot + Vector3(1.15, 0.0, 0.0), plume_outer_mat, 18, Vector3(0.0, 180.0, 0.0))
+		var base_o := Vector3(4.0, 0.80, 0.80)
 		po.scale = base_o
 		po.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_plumes.append({"node": po, "base": base_o, "speed": 22.0 + float(i) * 3.5, "phase": float(i) * 1.7})
-		var pi := builder.add_lathe_body("PlumeInner_%d" % i, PLUME_PROFILE, Vector3(24.0, 0.4, z), plume_inner_mat, 16, Vector3(0.0, 180.0, 0.0))
-		var base_i := Vector3(2.8, 0.42, 0.42)
+		var pi := builder.add_lathe_body("PlumeInner_%d" % i, PLUME_PROFILE, slot + Vector3(1.15, 0.0, 0.0), plume_inner_mat, 16, Vector3(0.0, 180.0, 0.0))
+		var base_i := Vector3(2.6, 0.42, 0.42)
 		pi.scale = base_i
 		pi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_plumes.append({"node": pi, "base": base_i, "speed": 30.0 + float(i) * 4.0, "phase": 0.6 + float(i) * 2.1})
 
 	var engine_light := OmniLight3D.new()
 	engine_light.name = "EngineLight"
-	engine_light.position = Vector3(25.0, 0.4, 2.6)
-	engine_light.light_color = Color(1.0, 0.56, 0.30)
+	engine_light.position = Vector3(25.5, 0.4, 2.6)
+	engine_light.light_color = Color(0.45, 0.75, 1.0)
 	engine_light.light_energy = 3.0
 	engine_light.omni_range = 14.0
 	engine_light.omni_attenuation = 1.4
@@ -409,20 +496,30 @@ func _build_reactor() -> void:
 	_reactor_root.position = REACTOR_LOCAL
 	# A compact belly unit rather than a billboard-sized weak point; the root is
 	# scaled here and re-applied with the pulse in _update_reactor().
-	_reactor_root.scale = Vector3.ONE * REACTOR_SCALE
+	_reactor_root.scale = Vector3(REACTOR_SCALE, REACTOR_SCALE / 1.45, REACTOR_SCALE)
 	_hull_root.add_child(_reactor_root)
 
 	var armor := _make_metal(Color(0.11, 0.13, 0.17), 0.82, 0.34)
 	var dark := _make_metal(Color(0.04, 0.045, 0.065), 0.72, 0.46)
 
-	# Armored drum housing set into the belly.
-	var drum := CylinderMesh.new()
-	drum.top_radius = 1.95
-	drum.bottom_radius = 2.12
-	drum.height = 0.95
-	drum.radial_segments = 28
-	drum.rings = 1
-	_add_mesh(_reactor_root, "ReactorDrum", drum, dark, Vector3(0.0, 0.0, -0.25), Vector3(90.0, 0.0, 0.0))
+	# Faceted armored bay frame: segmented octagonal shroud around the drum,
+	# echoing the concept inset (hex bay, glowing core, cyan containment ring).
+	var shroud := CylinderMesh.new()
+	shroud.top_radius = 2.30
+	shroud.bottom_radius = 2.55
+	shroud.height = 0.72
+	shroud.radial_segments = 8
+	shroud.rings = 1
+	_add_mesh(_reactor_root, "ReactorShroud", shroud, armor, Vector3(0.0, 0.0, 0.05), Vector3(90.0, 0.0, 22.5))
+
+	# Dark recessed cavity behind the core so the bay reads inset, not stuck on.
+	var cavity := CylinderMesh.new()
+	cavity.top_radius = 1.95
+	cavity.bottom_radius = 2.15
+	cavity.height = 0.90
+	cavity.radial_segments = 8
+	cavity.rings = 1
+	_add_mesh(_reactor_root, "ReactorCavity", cavity, dark, Vector3(0.0, 0.0, 0.18), Vector3(90.0, 0.0, 22.5))
 
 	# Cyan containment ring (turns amber in phase two).
 	_reactor_ring_mat = _make_glow(_reactor_ring_color, 3.2)
@@ -431,7 +528,7 @@ func _build_reactor() -> void:
 	outer_ring.outer_radius = 1.82
 	outer_ring.rings = 28
 	outer_ring.ring_segments = 10
-	_add_mesh(_reactor_root, "ReactorRingOuter", outer_ring, _reactor_ring_mat, Vector3(0.0, 0.0, 0.42), Vector3(90.0, 0.0, 0.0))
+	_add_mesh(_reactor_root, "ReactorRingOuter", outer_ring, _reactor_ring_mat, Vector3(0.0, 0.0, 0.62), Vector3(90.0, 0.0, 0.0))
 
 	# Magenta inner ring hugging the core.
 	var inner_ring_mat := _make_glow(Color(1.0, 0.18, 0.64), 3.4)
@@ -440,7 +537,7 @@ func _build_reactor() -> void:
 	inner_ring.outer_radius = 1.30
 	inner_ring.rings = 24
 	inner_ring.ring_segments = 10
-	_add_mesh(_reactor_root, "ReactorRingInner", inner_ring, inner_ring_mat, Vector3(0.0, 0.0, 0.68), Vector3(90.0, 0.0, 0.0))
+	_add_mesh(_reactor_root, "ReactorRingInner", inner_ring, inner_ring_mat, Vector3(0.0, 0.0, 0.82), Vector3(90.0, 0.0, 0.0))
 
 	# Glowing core + white-hot centre.
 	_reactor_core_mat = _make_glow(_reactor_core_color, 6.0)
@@ -449,7 +546,7 @@ func _build_reactor() -> void:
 	core_mesh.height = 2.16
 	core_mesh.radial_segments = 24
 	core_mesh.rings = 12
-	var core := _add_mesh(_reactor_root, "ReactorCore", core_mesh, _reactor_core_mat, Vector3(0.0, 0.0, 0.36), Vector3.ZERO)
+	var core := _add_mesh(_reactor_root, "ReactorCore", core_mesh, _reactor_core_mat, Vector3(0.0, 0.0, 0.52), Vector3.ZERO)
 	core.scale = Vector3(1.0, 1.0, 0.62)
 
 	_reactor_hot_mat = _make_glow(_reactor_hot_color, 9.0)
@@ -458,7 +555,7 @@ func _build_reactor() -> void:
 	hot_mesh.height = 1.04
 	hot_mesh.radial_segments = 20
 	hot_mesh.rings = 10
-	var hot := _add_mesh(_reactor_root, "ReactorHotCore", hot_mesh, _reactor_hot_mat, Vector3(0.0, 0.0, 0.82), Vector3.ZERO)
+	var hot := _add_mesh(_reactor_root, "ReactorHotCore", hot_mesh, _reactor_hot_mat, Vector3(0.0, 0.0, 0.95), Vector3.ZERO)
 	hot.scale = Vector3(1.0, 1.0, 0.7)
 
 	# Framing shield plates that blow off in phase two.
@@ -494,9 +591,9 @@ func _build_reactor() -> void:
 	# Scaled to match the visual hull at every resolution/aspect ratio. The
 	# hardpoint Area and its CollisionShape3D are direct children of the boss /
 	# hardpoint because Godot ignores collision shapes nested deeper.
-	_reactor_hp.position = Vector3(REACTOR_LOCAL.x, REACTOR_LOCAL.y, 0.0) * _scale
+	_reactor_hp.position = Vector3(REACTOR_LOCAL.x, REACTOR_LOCAL.y * 1.45, 0.0) * _scale
 	var rshape := BoxShape3D.new()
-	rshape.size = Vector3(2.4, 2.2, 5.0) * _scale
+	rshape.size = Vector3(2.4, 2.2 * 1.45, 5.0) * _scale
 	var rcol := CollisionShape3D.new()
 	rcol.shape = rshape
 	_reactor_hp.add_child(rcol)
@@ -545,11 +642,11 @@ func _build_collision() -> void:
 
 func _add_box_shape(shape_name: String, size: Vector3, pos: Vector3) -> void:
 	var shape := BoxShape3D.new()
-	shape.size = size * _scale
+	shape.size = Vector3(size.x * _scale, size.y * _scale * 1.45, size.z * _scale)
 	var col := CollisionShape3D.new()
 	col.name = shape_name
 	col.shape = shape
-	col.position = pos * _scale
+	col.position = Vector3(pos.x * _scale, pos.y * _scale * 1.45, pos.z * _scale)
 	add_child(col)
 
 
@@ -633,7 +730,7 @@ func _update_reactor(delta: float) -> void:
 		_reactor_light.light_energy = light_base * (0.8 + 0.4 * pulse) + _reactor_flash * 5.0
 	if _reactor_root:
 		var s: float = REACTOR_SCALE * (1.0 + 0.035 * sin(_reactor_time * 4.2) + _reactor_flash * 0.07)
-		_reactor_root.scale = Vector3(s, s, s)
+		_reactor_root.scale = Vector3(s, s / 1.45, s)
 
 
 func _update_plumes() -> void:

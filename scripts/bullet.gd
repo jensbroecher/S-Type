@@ -3,6 +3,8 @@ extends Area3D
 @export var speed: float = 52.0
 @export var damage: int = 1
 @export var piercing: bool = false
+## Travel direction (default: side-view +X). Top-down bolts set this to -Z.
+var direction: Vector3 = Vector3.RIGHT
 
 var _max_x: float = 70.0
 var _pulse: float = 0.0
@@ -35,7 +37,7 @@ func _compute_max_x() -> float:
 
 
 func _physics_process(delta: float) -> void:
-	global_position.x += speed * delta
+	global_position += direction.normalized() * speed * delta
 	_pulse += delta
 
 	var halo := get_node_or_null("Halo") as Node3D
@@ -45,7 +47,11 @@ func _physics_process(delta: float) -> void:
 		halo.scale = Vector3(s, s, 1.0)
 		halo.rotation.z += delta * 1.6
 
-	if global_position.x > _max_x:
+	if direction.z < -0.5:
+		# Top-down bolt: despawn once well past the far depth edge.
+		if global_position.z < -34.0 or absf(global_position.x) > 80.0:
+			queue_free()
+	elif global_position.x > _max_x:
 		queue_free()
 
 

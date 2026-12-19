@@ -233,41 +233,40 @@ static func _synth_explosion() -> AudioStreamWAV:
 
 
 static func _synth_engine_hum() -> AudioStreamWAV:
-	# Seamless 1.5s loop: exact integer cycle counts for every harmonic so the loop
-	# boundary has zero click, layered with smoothly wrapped low-passed jet rumble.
-	var duration := 1.5
+	# Seamless 2.0s jet loop: a soft band-limited saw/stack at 55 Hz (integer
+	# cycles, so no click) with gentle harmonics, dark filtered air, and only
+	# a whisper of turbine whine. Kept smooth and low-drive so pitch-shifting
+	# it during thrust changes reads as an engine spooling, not distortion.
+	var duration := 2.0
 	var count := int(SAMPLE_RATE * duration)
 	var samples := PackedFloat32Array()
 	samples.resize(count)
 
-	# Pre-generate wrapped low-passed noise with crossfade across the loop seam.
-	var xfade := int(SAMPLE_RATE * 0.12)
+	# Wrapped, well-darkened noise: two gentle one-pole stages + seam crossfade.
+	var xfade := int(SAMPLE_RATE * 0.15)
 	var raw_noise := PackedFloat32Array()
 	raw_noise.resize(count + xfade)
 	var lp1 := 0.0
 	var lp2 := 0.0
 	for i in range(count + xfade):
 		var w: float = randf_range(-1.0, 1.0)
-		lp1 = lerpf(lp1, w, 0.09)
-		lp2 = lerpf(lp2, lp1, 0.14)
-		raw_noise[i] = lp2
+		lp1 = lerpf(lp1, w, 0.055)
+		lp2 = lerpf(lp2, lp1, 0.085)
+		raw_noise[i] = lp2 * 1.9
 
 	for i in range(count):
 		var u: float = float(i) / float(count)
-		# Integer cycle counts over 1.5s -> 36 Hz, 72 Hz, 108 Hz, 144 Hz, 216 Hz, 396 Hz
-		var p_sub: float = TAU * 54.0 * u
-		var p_fund: float = TAU * 108.0 * u
-		var p_2: float = TAU * 162.0 * u
-		var p_3: float = TAU * 216.0 * u
-		var p_whine: float = TAU * 594.0 * u
-		var lfo: float = 0.88 + 0.12 * sin(TAU * 3.0 * u)
-
+		# 55 Hz fundamental stack (110 cycles over 2.0s): sub sine, warm saw-ish
+		# harmonics rolling off like 1/n, faint 3rd-octave turbine tone.
+		var p: float = TAU * 110.0 * u
+		var lfo: float = 0.92 + 0.08 * sin(TAU * 2.0 * u)
 		var tone: float = (
-			sin(p_sub) * 0.34
-			+ sin(p_fund) * 0.30
-			+ sin(p_2) * 0.14
-			+ sin(p_3) * 0.09
-			+ sin(p_whine) * 0.045 * lfo
+			sin(p * 0.5) * 0.30
+			+ sin(p) * 0.26
+			+ sin(p * 2.0) * 0.13
+			+ sin(p * 3.0) * 0.07
+			+ sin(p * 4.0) * 0.035
+			+ sin(p * 11.0) * 0.016 * lfo
 		)
 
 		var n: float = raw_noise[i]
@@ -275,7 +274,9 @@ static func _synth_engine_hum() -> AudioStreamWAV:
 			var blend: float = float(i) / float(xfade)
 			n = lerpf(raw_noise[count + i], raw_noise[i], blend)
 
-		samples[i] = clampf(tanh((tone * 0.62 + n * 0.95) * 1.1), -1.0, 1.0)
+		var sig: float = tone * 0.60 + n * 0.42
+		# Very gentle soft saturation instead of hard tanh grit.
+		samples[i] = clampf(sig / (1.0 + 0.35 * absf(sig)), -1.0, 1.0) * 0.85
 	return _make_wav(samples, true)
 
 
@@ -304,8 +305,10 @@ static func _synth_engine_wash() -> AudioStreamWAV:
 		if i < xfade:
 			var blend: float = float(i) / float(xfade)
 			n = lerpf(raw[count + i], raw[i], blend)
-		var flutter: float = 0.86 + 0.14 * sin(TAU * 18.0 * u)
-		samples[i] = clampf(tanh(n * 1.65 * flutter), -1.0, 1.0)
+		# Slow lazy swell instead of a fast beaty flutter, and soft saturation.
+		var flutter: float = 0.90 + 0.10 * sin(TAU * 3.0 * u)
+		var sig: float = n * 1.15 * flutter
+		samples[i] = clampf(sig / (1.0 + 0.45 * absf(sig)), -1.0, 1.0) * 0.8
 	return _make_wav(samples, true)
 
 

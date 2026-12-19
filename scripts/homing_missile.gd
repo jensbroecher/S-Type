@@ -31,7 +31,7 @@ func _ready() -> void:
 	_velocity = Vector3(
 		initial_velocity.x * 0.25 - 2.0,
 		launch_side * detach_speed_y,
-		0.0
+		initial_velocity.z * 0.25
 	)
 	_build_visuals()
 	_update_orientation()
@@ -166,7 +166,7 @@ func _physics_process(delta: float) -> void:
 		_velocity.y = move_toward(_velocity.y, launch_side * 3.5, 28.0 * delta)
 		_velocity.x = move_toward(_velocity.x, 3.0, 18.0 * delta)
 		global_position += _velocity * delta
-		global_position.z = 0.0
+		global_position.z = clampf(global_position.z, -9.0, 9.0)
 		_update_orientation()
 		if _age >= detach_duration:
 			_ignite()
@@ -180,25 +180,19 @@ func _physics_process(delta: float) -> void:
 	var desired_dir := Vector3.RIGHT
 	if _target != null and is_instance_valid(_target):
 		var to_target := _target.global_position - global_position
-		to_target.z = 0.0
 		if to_target.length() <= 1.25:
 			_detonate()
 			return
 		desired_dir = to_target.normalized()
 
-	var current_angle: float = atan2(current_dir.y, current_dir.x)
-	var target_angle: float = atan2(desired_dir.y, desired_dir.x)
-	var angle_diff: float = wrapf(target_angle - current_angle, -PI, PI)
-	# Ramp steering slightly after ignition so the trajectory carves a wide, graceful curve.
+	# Steer in full 3D: rotate velocity toward the target (depth included).
+	var speed: float = minf(_velocity.length() + acceleration * delta, max_speed)
 	var flight_t: float = _age - detach_duration
 	var effective_turn: float = lerpf(turn_rate * 0.72, turn_rate * 1.45, clampf(flight_t / 0.55, 0.0, 1.0))
-	var step: float = clampf(angle_diff, -effective_turn * delta, effective_turn * delta)
-	var new_angle: float = current_angle + step
-
-	var speed: float = minf(_velocity.length() + acceleration * delta, max_speed)
-	_velocity = Vector3(cos(new_angle) * speed, sin(new_angle) * speed, 0.0)
+	var new_dir := current_dir.slerp(desired_dir, clampf(effective_turn * delta, 0.0, 1.0))
+	_velocity = new_dir * speed
 	global_position += _velocity * delta
-	global_position.z = 0.0
+	global_position.z = clampf(global_position.z, -9.0, 9.0)
 	_update_orientation()
 
 	# Flicker ignited plume
@@ -214,8 +208,8 @@ func _physics_process(delta: float) -> void:
 		_trail_timer = 0.018
 		_spawn_trail_puff()
 
-	# Clean up if far off-screen with no targets
-	if global_position.x > 68.0 or global_position.x < -58.0 or absf(global_position.y) > 42.0:
+	# Clean up if far off-screen with no targets (covers the top-down arena too)
+	if global_position.x > 68.0 or global_position.x < -58.0 or absf(global_position.y) > 42.0 or global_position.z < -42.0 or global_position.z > 34.0:
 		queue_free()
 
 
@@ -227,13 +221,26 @@ func _ignite() -> void:
 		_plume_inner.visible = true
 	# Kick forward smoothly out of the detach drift so the curve swings cleanly toward targets.
 	_velocity = Vector3(maxf(_velocity.x, 8.0), _velocity.y * 0.85, 0.0)
+	if _target != null and is_instance_valid(_target):
+		# Steer the ignited kick toward the target in the ground plane when
+		# it sits far off the side-view axis (top-down arena).
+		var to_t: Vector3 = _target.global_position - global_position
+		to_t.z = clampf(to_t.z, -30.0, 12.0)
+		if to_t.length_squared() > 1.0:
+			_velocity = _velocity.lerp(to_t.normalized() * maxf(_velocity.length(), 10.0), 0.55)
 	_target = preferred_target if (preferred_target != null and is_instance_valid(preferred_target)) else _acquire_target()
 	Sfx.play_missile_ignite(self)
 
 
 func _update_orientation() -> void:
 	if _velocity.length_squared() > 0.001:
-		rotation.z = atan2(_velocity.y, _velocity.x)
+		var fwd := _velocity.normalized()
+		var up_hint := Vector3.UP
+		if absf(fwd.dot(up_hint)) > 0.99:
+			up_hint = Vector3.RIGHT
+		var y_axis := (up_hint - fwd * up_hint.dot(fwd)).normalized()
+		var z_axis := fwd.cross(y_axis).normalized()
+		global_transform.basis = Basis(fwd, y_axis, z_axis)
 
 
 func _acquire_target() -> Node3D:
@@ -251,7 +258,15 @@ func _acquire_target() -> Node3D:
 		var enemy := child as Node3D
 		if enemy.has_method("is_targetable") and not enemy.is_targetable():
 			continue
-		if enemy.global_position.x > 46.0 or enemy.global_position.x < -42.0:
+		# Side view: keep targets inside the X window. Top-down: the arena is
+		# the XZ plane, so filter by Z (and a generous X) instead.
+		var boss_like: bool = enemy.has_method("is_defeated") or enemy.has_method("hull_hp")
+		var ep: Vector3 = enemy.global_position
+		if boss_like:
+			# Bosses can roam past the old side-view X window during surges.
+			if absf(ep.x) > 70.0 or ep.z < -40.0:
+				continue
+		elif ep.x > 46.0 or ep.x < -42.0 or ep.z < -34.0 or ep.z > 26.0:
 			continue
 		var d: float = global_position.distance_squared_to(enemy.global_position)
 		if d < best_dist:
