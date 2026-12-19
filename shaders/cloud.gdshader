@@ -20,6 +20,15 @@ uniform float under_glow : hint_range(0.0, 3.0) = 0.75;
 uniform float rim_strength : hint_range(0.0, 3.0) = 0.55;
 uniform float top_strength : hint_range(0.0, 2.0) = 0.75;
 uniform float drift = 0.0;
+// Shared background saturation (Project Settings > Shader Globals):
+// keeps ships, enemies and bullets the most saturated thing on screen.
+global uniform float bg_saturation;
+global uniform float bg_value;
+vec3 bg_desat(vec3 c) {
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	return mix(vec3(l), c, bg_saturation) * bg_value;
+}
+
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -101,4 +110,6 @@ void fragment() {
 
 	ALBEDO = col;
 	ALPHA = alpha;
+	ALBEDO = bg_desat(ALBEDO);
+	EMISSION = bg_desat(EMISSION);
 }

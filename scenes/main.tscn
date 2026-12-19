@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
@@ -75,6 +75,12 @@ shader_parameter/radius = 0.44
 shader_parameter/softness = 0.82
 shader_parameter/scanline_strength = 0.024
 
+[sub_resource type="CameraAttributesPractical" id="CameraAttributes_dof"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 92.0
+dof_blur_far_transition = 70.0
+dof_blur_amount = 0.06
+
 [node name="Main" type="Node3D"]
 script = ExtResource("1_script")
 
@@ -112,6 +118,7 @@ light_specular = 0.5
 
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.994899, 0.100874, 0, -0.100874, 0.994899, 0, 5.5, 66)
+attributes = SubResource("CameraAttributes_dof")
 fov = 34.0
 near = 0.5
 far = 420.0

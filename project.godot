@@ -299,3 +299,14 @@ restart={
 "script": null
 )]
 }
+
+[shader_globals]
+
+bg_saturation={
+"type": "float",
+"value": 0.42
+}
+bg_value={
+"type": "float",
+"value": 0.8
+}

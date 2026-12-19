@@ -2,9 +2,10 @@ extends Area3D
 class_name Hunter
 
 ## Aggressive phase-2 patrol craft. Unlike the side-view raiders it STAYS on
-## screen: it flies in from the far edge, then strafes across the top-down
-## arena, sine-weaving in Z and banking hard, firing 3-round bursts at the
-## player. Leaves the arena briefly (or dies) once shot down a few times --
+## screen: it flies in from the right edge (world +X, the direction the player
+## is firing toward), then strafes left-to-right across the top-down arena,
+## weaving in depth (Z) and banking hard, firing 3-round bursts at the player.
+## Leaves the arena briefly (or dies) once shot down a few times --
 ## main.gd keeps up to 3 hunters airborne during the patrol window.
 
 @export var health: int = 6
@@ -14,11 +15,13 @@ class_name Hunter
 @export var weave_frequency: float = 1.9
 @export var bullet_scene: PackedScene = preload("res://scenes/enemy_bullet.tscn")
 
-const ARENA_HALF_X := 21.0
-const ARENA_HALF_Z := 12.5
+const ARENA_HALF_X := 30.0
+const ARENA_HALF_Z := 16.0
+const SPAWN_X := 46.0
 
 var _time: float = 0.0
 var _base_x: float = 0.0
+var _base_z: float = 0.0
 var _dir: float = 1.0
 var _entered: bool = false
 var _fire_timer: float = 1.4
@@ -38,7 +41,8 @@ func _ready() -> void:
 	col.shape = shape
 	add_child(col)
 	_base_x = global_position.x
-	_dir = 1.0 if global_position.x <= 0.0 else -1.0
+	_base_z = global_position.z
+	_dir = -1.0
 	body_entered.connect(_on_body_entered)
 	_build_mesh()
 
@@ -100,13 +104,14 @@ func _physics_process(delta: float) -> void:
 	var pos := global_position
 
 	if not _entered:
-		# Glide in from the far edge to the patrol line.
-		pos.z = move_toward(pos.z, -ARENA_HALF_Z + 3.0, 9.0 * delta)
-		pos.x = move_toward(pos.x, _base_x, 6.0 * delta)
-		if pos.z >= -ARENA_HALF_Z + 3.0 - 0.01:
+		# Glide in from the right edge (+X) toward the patrol line.
+		pos.x = move_toward(pos.x, ARENA_HALF_X - 3.0, 9.0 * delta)
+		pos.z = move_toward(pos.z, _base_z, 6.0 * delta)
+		if pos.x <= ARENA_HALF_X - 3.0 + 0.01:
 			_entered = true
+			_dir = -1.0
 	else:
-		# Strafe back and forth along X, weaving in Z; flip at the walls.
+		# Strafe back and forth along X (left-to-right arena), weaving in Z.
 		pos.x += _dir * cruise_speed * delta
 		if pos.x > ARENA_HALF_X:
 			pos.x = ARENA_HALF_X
@@ -114,7 +119,7 @@ func _physics_process(delta: float) -> void:
 		elif pos.x < -ARENA_HALF_X:
 			pos.x = -ARENA_HALF_X
 			_dir = 1.0
-		pos.z = -ARENA_HALF_Z + 3.0 + (sin(_time * weave_frequency) * 0.5 + 0.5) * weave_amplitude
+		pos.z = _base_z + sin(_time * weave_frequency) * weave_amplitude * 0.5
 
 	global_position = pos
 
@@ -122,7 +127,7 @@ func _physics_process(delta: float) -> void:
 	# Godot yaw about +Y: rotation.y = atan2(-h.z, h.x) points local +X
 	# along heading h in the ground plane (h = +X -> 0, -X -> PI, -Z -> PI/2).
 	if _visual_root:
-		var heading := Vector3(_dir, 0.0, 0.0) if _entered else Vector3(0.0, 0.0, -1.0)
+		var heading := Vector3(_dir, 0.0, 0.0) if _entered else Vector3(-1.0, 0.0, 0.0)
 		var yaw: float = atan2(-heading.z, heading.x)
 		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, yaw, minf(delta * 6.0, 1.0))
 		var bank: float = clampf(cos(_time * weave_frequency) * weave_amplitude * 0.05, -0.5, 0.5) * _dir
@@ -162,7 +167,7 @@ func _fire_bolt() -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	# Aim at the player's actual position in the ground plane.
-	var spawn_pos := global_position + Vector3(0.0, 0.0, 1.6)
+	var spawn_pos := global_position + Vector3(-1.6, 0.0, 0.0)
 	var to_player := player.global_position - spawn_pos
 	to_player.y = 0.0
 	if to_player.length_squared() < 0.01:

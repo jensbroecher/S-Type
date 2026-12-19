@@ -35,14 +35,17 @@ const CRASH_DETACH_STAGES: Array[Dictionary] = [
 @onready var ship: ModularShip = $ModularShip
 
 var shield: float = 100.0
+## Debug (F9 menu): when true, take_hit() ignores all damage.
+var debug_invulnerable: bool = false
 var charge_time: float = 0.0
 var is_charging: bool = false
 var state: FlightState = FlightState.ALIVE
 var controls_enabled: bool = true
 ## Current input direction (rebuilt each physics frame from the move axes).
 var direction: Vector3 = Vector3.ZERO
-## When true, the ship flies in the top-down plane: WASD becomes 2D flight on
-## the ground plane (X/Z), altitude locked, nose pointed up-screen (-Z).
+## When true, the ship flies overhead in the top-down plane but keeps the
+## side-view axis: forward/shooting is world +X (screen-right) and W/S moves
+## in depth (world -Z/+Z, up/down-screen). Altitude is locked to Y = 0.
 var top_down: bool = false
 ## Set by main.gd at the phase transition; _topdown_blend 0..1 animates the
 ## ship rotation into its top-down attitude (visual only, gameplay is instant).
@@ -133,8 +136,8 @@ func _update_engine_audio(delta: float, vx_norm: float, vy_norm: float) -> void:
 		target_hum_pitch += vx_norm * 0.13
 		target_hum_db += vx_norm * 1.8
 	if top_down:
-		# In top-down the wash does the talking (forward flight = up-screen).
-		var fwd_norm: float = clampf(-velocity.z / maxf(speed, 1.0), -1.0, 1.0)
+		# In top-down the wash does the talking (forward flight = screen-right).
+		var fwd_norm: float = clampf(velocity.x / maxf(speed, 1.0), -1.0, 1.0)
 		target_hum_pitch += fwd_norm * 0.07
 		target_hum_db += fwd_norm * 2.0
 
@@ -153,7 +156,7 @@ func _update_engine_audio(delta: float, vx_norm: float, vy_norm: float) -> void:
 		target_wash_db = lerpf(-27.0, -17.0, rev)
 	if top_down:
 		# Forward flight in top-down drives the afterburner wash instead.
-		var tfwd: float = clampf(-velocity.z / maxf(speed, 1.0), -1.0, 1.0)
+		var tfwd: float = clampf(velocity.x / maxf(speed, 1.0), -1.0, 1.0)
 		if tfwd > 0.02:
 			target_wash_pitch = lerpf(1.08, 1.34, tfwd)
 			target_wash_db = lerpf(-27.0, -15.5, tfwd)
@@ -180,7 +183,8 @@ func _physics_process(delta: float) -> void:
 	# E drives -Z (away from camera) and F drives +Z (toward camera).
 	var raw_depth: float = -Input.get_axis("depth_near", "depth_far")
 	if top_down:
-		# Top-down plane: W/S becomes forward/back on the ground (-Z/+Z).
+		# Top-down plane viewed from a tilted overhead camera: W/S still drives
+		# depth on the ground (-Z up-screen / +Z down-screen).
 		direction = Vector3(input_dir.x, 0.0, input_dir.y)
 	else:
 		direction = Vector3(input_dir.x, -input_dir.y, raw_depth)
@@ -193,9 +197,11 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, target_vx, rate_x * delta)
 
 	if top_down:
-		# Locked altitude above the streets; W/S drives Z, E/F level out.
-		var target_vz_td: float = direction.z * speed
-		var rate_z_td: float = acceleration if absf(direction.z) > 0.01 else deceleration
+		# Depth flight on the ground plane: W/S (and E/F as a fallback) moves
+		# between the near/far lanes; altitude stays locked at Y = 0.
+		var td_depth: float = clampf(direction.z + raw_depth, -1.0, 1.0)
+		var target_vz_td: float = td_depth * speed * 0.62
+		var rate_z_td: float = acceleration if absf(td_depth) > 0.01 else deceleration
 		velocity.z = move_toward(velocity.z, target_vz_td, rate_z_td * delta)
 		velocity.y = move_toward(velocity.y, 0.0, deceleration * delta)
 	else:
@@ -212,6 +218,12 @@ func _physics_process(delta: float) -> void:
 	var vy_norm: float = 0.0 if top_down else clampf(velocity.y / maxf(speed, 1.0), -1.0, 1.0)
 	var target_roll: float = vy_norm * deg_to_rad(42.0)
 	var target_pitch: float = vy_norm * deg_to_rad(10.0)
+	# In top-down, bank with depth (Z) velocity instead of altitude velocity so
+	# strafing toward/away from the camera visibly tilts the ship.
+	var vz_norm_bank: float = clampf(velocity.z / maxf(speed * 0.62, 1.0), -1.0, 1.0)
+	if top_down:
+		target_roll = vz_norm_bank * -deg_to_rad(30.0)
+		target_pitch = 0.0
 	ship.rotation.x = lerp_angle(ship.rotation.x, target_roll, minf(delta * 10.0, 1.0))
 	ship.rotation.z = lerp_angle(ship.rotation.z, target_pitch, minf(delta * 10.0, 1.0))
 	# Yaw lean while flying in/out of the screen so depth motion reads visually.
@@ -229,18 +241,18 @@ func _physics_process(delta: float) -> void:
 
 	if top_down:
 		_topdown_blend = minf(_topdown_blend + delta * 0.35, 1.0)
-		# Rotate the visual ship to its top-down attitude: pitched so the nose
-		# (+X) points up-screen (-Z), banking with lateral velocity.
-		var base_pitch: float = -deg_to_rad(90.0) * _topdown_blend
-		var fwd_norm: float = clampf(-velocity.z / maxf(speed, 1.0), -1.0, 1.0)
-		ship.rotation.z = lerp_angle(ship.rotation.z, base_pitch + fwd_norm * deg_to_rad(6.0), minf(delta * 6.0, 1.0))
-		ship.rotation.x = lerp_angle(ship.rotation.x, vx_norm * -deg_to_rad(24.0) * _topdown_blend, minf(delta * 8.0, 1.0))
+		# The ship keeps its side-view attitude (nose +X, screen-right); the
+		# banking/attitude work above already blends it into the overhead view,
+		# so just settle the nose level and lock altitude/depth bounds.
+		ship.rotation.z = lerp_angle(ship.rotation.z, 0.0, minf(delta * 6.0, 1.0))
 		ship.rotation.y = lerp_angle(ship.rotation.y, 0.0, minf(delta * 8.0, 1.0))
 		global_position.y = lerpf(global_position.y, 0.0, minf(delta * 2.5, 1.0))
-		var td_rect := _get_screen_rect()
+		# Clamp against the visible ground plane (Y = 0) of the tilted overhead
+		# camera. _get_screen_rect() intersects Z = 0, which is wrong here.
+		var td_rect: Vector4 = _get_ground_rect()
 		var td_margin: float = 5.4 * ship.ship_scale
 		global_position.x = clampf(global_position.x, td_rect.x + td_margin, td_rect.z - td_margin)
-		global_position.z = clampf(global_position.z, -13.0, 13.0)
+		global_position.z = clampf(global_position.z, td_rect.y + td_margin, td_rect.w - td_margin)
 	else:
 		_topdown_blend = 0.0
 		# Dynamically clamp right up to the visible camera edges at any aspect ratio.
@@ -263,6 +275,33 @@ func _physics_process(delta: float) -> void:
 		global_position.x = clampf(global_position.x, min_x, max_x)
 		global_position.y = clampf(global_position.y, min_y, max_y)
 		global_position.z = clampf(global_position.z, -10.0, 10.0)
+
+
+## Visible ground-plane rectangle as (min_x, min_z, max_x, max_z) on Y = 0.
+## Used in top-down, where the old Z = 0 intersection in _get_screen_rect()
+## produces wrong bounds and lets the ship leave the view.
+func _get_ground_rect() -> Vector4:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return Vector4(-30.0, -18.0, 30.0, 18.0)
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		var half_h: float = cam.size * 0.5
+		var half_w: float = half_h * vp.x / maxf(vp.y, 1.0)
+		return Vector4(cam.global_position.x - half_w, cam.global_position.z - half_h, cam.global_position.x + half_w, cam.global_position.z + half_h)
+	var min_x: float = 100000.0
+	var min_z: float = 100000.0
+	var max_x: float = -100000.0
+	var max_z: float = -100000.0
+	for c in [Vector2(0.0, 0.0), Vector2(vp.x, 0.0), Vector2(0.0, vp.y), Vector2(vp.x, vp.y)]:
+		var origin: Vector3 = cam.project_ray_origin(c)
+		var dir: Vector3 = cam.project_ray_normal(c)
+		if absf(dir.y) < 0.0001:
+			continue
+		var hit: Vector3 = origin + dir * (-origin.y / dir.y)
+		min_x = minf(min_x, hit.x); max_x = maxf(max_x, hit.x)
+		min_z = minf(min_z, hit.z); max_z = maxf(max_z, hit.z)
+	return Vector4(min_x, min_z, max_x, max_z)
 
 
 ## Visible gameplay-plane rectangle as (min_x, min_y, max_x, max_y).
@@ -312,7 +351,7 @@ func _setup_charge_audio() -> void:
 func _update_charge_audio(ratio: float, active: bool) -> void:
 	if _charge_audio_player == null:
 		return
-	if active and charge_time > 0.08:
+	if active and charge_time >= MIN_CHARGE_TIME:
 		if not _charge_audio_player.playing:
 			_charge_audio_player.play()
 		var r: float = clampf(ratio, 0.0, 1.0)
@@ -408,10 +447,17 @@ func fire_homing_missiles() -> void:
 		elif not candidates.is_empty():
 			missile.preferred_target = candidates[0]
 		parent.add_child(missile)
-		missile.global_position = Vector3(global_position.x - 0.15, global_position.y + side * 0.45, 0.0)
+		if top_down:
+			# Overhead: detach sideways on the ground plane (-Z/+Z lanes).
+			missile.launch_axis = Vector3(0, 0, side)
+			missile.global_position = Vector3(global_position.x + 0.4, global_position.y, global_position.z + side * 0.9)
+		else:
+			missile.global_position = Vector3(global_position.x - 0.15, global_position.y + side * 0.45, 0.0)
 
 
 func take_hit(amount: int = 1) -> void:
+	if debug_invulnerable:
+		return
 	if state != FlightState.ALIVE:
 		return
 	if _hit_invuln_timer > 0.0:
@@ -663,8 +709,9 @@ func fire_normal_bullet() -> void:
 		var bullet = bullet_scene.instantiate()
 		get_parent().add_child(bullet)
 		bullet.global_position = pos
+		# Top-down bolts keep the side-view direction: screen-right (+X).
 		if top_down:
-			bullet.set("direction", Vector3(0.0, 0.0, -1.0))
+			bullet.set("direction", Vector3.RIGHT)
 
 
 func fire_charged_bullet() -> void:
@@ -679,6 +726,6 @@ func fire_charged_bullet() -> void:
 	get_parent().add_child(bullet)
 	if top_down:
 		bullet.global_position = center_pos
-		bullet.set("direction", Vector3(0.0, 0.0, -1.0))
+		bullet.set("direction", Vector3.RIGHT)
 	else:
 		bullet.global_position = Vector3(center_pos.x, center_pos.y, 0.0)

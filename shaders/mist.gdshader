@@ -11,6 +11,15 @@ uniform float density : hint_range(0.0, 1.0) = 0.42;
 uniform float noise_scale = 2.2;
 uniform float drift_speed = 0.025;
 uniform float seed = 0.0;
+// Shared background saturation (Project Settings > Shader Globals):
+// keeps ships, enemies and bullets the most saturated thing on screen.
+global uniform float bg_saturation;
+global uniform float bg_value;
+vec3 bg_desat(vec3 c) {
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	return mix(vec3(l), c, bg_saturation) * bg_value;
+}
+
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -56,4 +65,5 @@ void fragment() {
 
 	ALBEDO = c;
 	ALPHA = clamp(a, 0.0, 0.82);
+	ALBEDO = bg_desat(ALBEDO);
 }

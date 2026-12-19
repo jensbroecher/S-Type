@@ -17,6 +17,15 @@ uniform float cloud_cover : hint_range(0.0, 1.0) = 0.80;
 uniform float cloud_speed : hint_range(0.0, 0.2) = 0.012;
 uniform float horizon_glow_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float star_brightness : hint_range(0.0, 2.0) = 0.3;
+// Shared background saturation (Project Settings > Shader Globals):
+// keeps ships, enemies and bullets the most saturated thing on screen.
+global uniform float bg_saturation;
+global uniform float bg_value;
+vec3 bg_desat(vec3 c) {
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	return mix(vec3(l), c, bg_saturation) * bg_value;
+}
+
 
 
 float hash21(vec2 p) {
@@ -126,4 +135,5 @@ void sky() {
 
 		COLOR = col;
 	}
+	COLOR = bg_desat(COLOR);
 }

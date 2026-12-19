@@ -3,7 +3,7 @@ extends Area3D
 @export var speed: float = 52.0
 @export var damage: int = 1
 @export var piercing: bool = false
-## Travel direction (default: side-view +X). Top-down bolts set this to -Z.
+## Travel direction (default: side-view +X). Top-down bolts keep +X.
 var direction: Vector3 = Vector3.RIGHT
 
 var _max_x: float = 70.0
@@ -47,11 +47,8 @@ func _physics_process(delta: float) -> void:
 		halo.scale = Vector3(s, s, 1.0)
 		halo.rotation.z += delta * 1.6
 
-	if direction.z < -0.5:
-		# Top-down bolt: despawn once well past the far depth edge.
-		if global_position.z < -34.0 or absf(global_position.x) > 80.0:
-			queue_free()
-	elif global_position.x > _max_x:
+	# Despawn once well past the right edge of the view (both modes fire +X).
+	if global_position.x > _max_x or global_position.x < -80.0 or absf(global_position.z) > 60.0:
 		queue_free()
 
 

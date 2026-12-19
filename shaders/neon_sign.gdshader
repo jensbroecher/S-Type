@@ -11,6 +11,15 @@ uniform vec2 glyph_grid = vec2(1.0, 4.0);
 uniform float glow : hint_range(0.2, 5.0) = 1.8;
 uniform float seed = 0.0;
 uniform float flicker_amount : hint_range(0.0, 1.0) = 0.35;
+// Shared background saturation (Project Settings > Shader Globals):
+// keeps ships, enemies and bullets the most saturated thing on screen.
+global uniform float bg_saturation;
+global uniform float bg_value;
+vec3 bg_desat(vec3 c) {
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	return mix(vec3(l), c, bg_saturation) * bg_value;
+}
+
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -93,4 +102,6 @@ void fragment() {
 	col += vec3(1.0) * g * 0.14 * live * glow;
 
 	ALBEDO = col;
+	ALBEDO = bg_desat(ALBEDO);
+	EMISSION = bg_desat(EMISSION);
 }

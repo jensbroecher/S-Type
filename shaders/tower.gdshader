@@ -26,6 +26,15 @@ uniform float window_energy : hint_range(0.0, 8.0) = 1.5;
 uniform vec2 window_grid = vec2(0.56, 0.84);
 uniform float edge_rim : hint_range(0.0, 2.0) = 0.18;
 uniform float screen_chance : hint_range(0.0, 0.2) = 0.032;
+// Shared background saturation (Project Settings > Shader Globals):
+// keeps ships, enemies and bullets the most saturated thing on screen.
+global uniform float bg_saturation;
+global uniform float bg_value;
+vec3 bg_desat(vec3 c) {
+	float l = dot(c, vec3(0.299, 0.587, 0.114));
+	return mix(vec3(l), c, bg_saturation) * bg_value;
+}
+
 
 varying vec3 v_local;
 varying vec3 v_local_n;
@@ -132,4 +141,6 @@ void fragment() {
 		ROUGHNESS = clamp(roughness_v + seam * 0.26 - win * 0.16, 0.05, 1.0);
 		EMISSION = em;
 	}
+	ALBEDO = bg_desat(ALBEDO);
+	EMISSION = bg_desat(EMISSION);
 }

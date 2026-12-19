@@ -10,6 +10,9 @@ extends Area3D
 @export var max_lifetime: float = 4.6
 
 var launch_side: float = 1.0  # +1.0 detaches upward, -1.0 detaches downward
+## Detach direction for the pre-ignition drift (defaults to +/-Y). Top-down
+## sets this to +/-Z so missiles peel off sideways on the ground plane.
+var launch_axis: Vector3 = Vector3.UP
 var initial_velocity: Vector3 = Vector3.ZERO
 var preferred_target: Node3D = null
 
@@ -30,9 +33,9 @@ func _ready() -> void:
 
 	_velocity = Vector3(
 		initial_velocity.x * 0.25 - 2.0,
-		launch_side * detach_speed_y,
+		initial_velocity.y * 0.25,
 		initial_velocity.z * 0.25
-	)
+	) + launch_axis * detach_speed_y * launch_side
 	_build_visuals()
 	_update_orientation()
 
@@ -162,11 +165,14 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if not _ignited:
-		# Stage 1: detach smoothly upwards or downwards before ignition.
-		_velocity.y = move_toward(_velocity.y, launch_side * 3.5, 28.0 * delta)
+		# Stage 1: detach sideways (along launch_axis) before ignition.
+		var detach_dir: Vector3 = launch_axis * launch_side
+		var along: float = _velocity.dot(detach_dir)
+		var new_along: float = move_toward(along, detach_speed_y * 0.3, 28.0 * delta)
+		_velocity += detach_dir * (new_along - along)
 		_velocity.x = move_toward(_velocity.x, 3.0, 18.0 * delta)
 		global_position += _velocity * delta
-		global_position.z = clampf(global_position.z, -9.0, 9.0)
+		global_position.z = clampf(global_position.z, -26.0, 26.0)
 		_update_orientation()
 		if _age >= detach_duration:
 			_ignite()
@@ -192,7 +198,7 @@ func _physics_process(delta: float) -> void:
 	var new_dir := current_dir.slerp(desired_dir, clampf(effective_turn * delta, 0.0, 1.0))
 	_velocity = new_dir * speed
 	global_position += _velocity * delta
-	global_position.z = clampf(global_position.z, -9.0, 9.0)
+	global_position.z = clampf(global_position.z, -30.0, 30.0)
 	_update_orientation()
 
 	# Flicker ignited plume
@@ -220,7 +226,7 @@ func _ignite() -> void:
 	if _plume_inner:
 		_plume_inner.visible = true
 	# Kick forward smoothly out of the detach drift so the curve swings cleanly toward targets.
-	_velocity = Vector3(maxf(_velocity.x, 8.0), _velocity.y * 0.85, 0.0)
+	_velocity = Vector3(maxf(_velocity.x, 8.0), _velocity.y * 0.85, _velocity.z)
 	if _target != null and is_instance_valid(_target):
 		# Steer the ignited kick toward the target in the ground plane when
 		# it sits far off the side-view axis (top-down arena).

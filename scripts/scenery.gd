@@ -239,7 +239,8 @@ func _make_tower_material(params: Dictionary) -> ShaderMaterial:
 	return mat
 
 
-func _make_emissive(color: Color, energy: float) -> StandardMaterial3D:
+func _make_emissive(color_in: Color, energy: float) -> StandardMaterial3D:
+	var color: Color = _bg_color(color_in)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -556,10 +557,11 @@ func _build_broadcast_tower(tower: Node3D, rng: RandomNumberGenerator, top_y: fl
 	_add_beacon(tower, Vector3(0.0, top_y + 0.35, 0.0), 0.28, _beacon_color(rng), 5.0)
 
 	# Vertical ad tower wraparound.
-	var front: float = depth * 0.68
+	# Signs sit flush on the shaft face (the shaft is depth * 0.72 deep).
+	var front: float = depth * 0.36 + 0.04
 	var sign_h: float = total_h * rng.randf_range(0.115, 0.15)
-	_add_sign(tower, Vector2(sign_h * 0.26, sign_h), Vector3(width * 0.22, deck_y - sign_h * 0.75, front), 0.0, _sign_color(rng), Vector2(1, 5), rng.randf_range(1.3, 1.9), rng.randf() * 45.0)
-	_add_sign(tower, Vector2(width * 0.58, 2.2), Vector3(-width * 0.12, base_top + (deck_y - base_top) * 0.58, depth * 0.73), 0.0, _sign_color(rng), Vector2(3, 2), 1.15, rng.randf() * 45.0)
+	_add_sign(tower, Vector2(sign_h * 0.26, sign_h), Vector3(-width * 0.2, deck_y - sign_h * 0.75, front), 0.0, _sign_color(rng), Vector2(1, 5), rng.randf_range(1.3, 1.9), rng.randf() * 45.0)
+	_add_sign(tower, Vector2(width * 0.56, 2.2), Vector3(-width * 0.06, base_top + (deck_y - base_top) * 0.58, front), 0.0, _sign_color(rng), Vector2(3, 2), 1.15, rng.randf() * 45.0)
 
 	# Podium neon and rooftop equipment.
 	_add_block(tower, Vector3(width * 1.35, 0.16, 0.07), Vector3(0.0, base_top - 0.8, depth * 0.70), _neon_near["amber"])
@@ -925,7 +927,11 @@ func _make_low_block(rng: RandomNumberGenerator, top_y: float, width: float) -> 
 	if rng.randf() > 0.58:
 		_add_beacon(tower, Vector3(rng.randf_range(-0.36, 0.36) * width, top_y + 0.38, depth * 0.42), 0.18, _beacon_color(rng), 3.4)
 	if rng.randf() > 0.40:
-		_add_sign(tower, Vector2(rng.randf_range(1.0, 2.2), rng.randf_range(1.8, 3.2)), Vector3(rng.randf_range(-0.28, 0.28) * width, top_y + 1.4, depth * 0.5 + 0.06), 0.0, _sign_color(rng), Vector2(2, 2), 1.2, rng.randf() * 90.0)
+		var bw: float = rng.randf_range(1.0, 2.2)
+		var bh: float = rng.randf_range(1.8, 3.2)
+		var bx: float = rng.randf_range(-0.28, 0.28) * width
+		var by: float = top_y + 0.9 + bh * 0.5
+		_add_billboard(tower, Vector2(bw, bh), Vector3(bx, by, depth * 0.30), top_y + 0.2, rng)
 	if rng.randf() > 0.35:
 		_add_block(tower, Vector3(width * 0.85, 0.09, 0.06), Vector3(0.0, top_y - 0.5, depth * 0.5 + 0.05), _neon_near[_pick_neon(rng)])
 	return tower
@@ -966,9 +972,10 @@ func _make_foreground_tower(rng: RandomNumberGenerator, top_y: float, width: flo
 	var sign_h: float = sign_w * rng.randf_range(0.28, 0.40)
 	var sign_x: float = rng.randf_range(-0.12, 0.12) * width
 	var sign_y: float = top_y + 1.9
-	_add_sign(tower, Vector2(sign_w, sign_h), Vector3(sign_x, sign_y, depth * 0.5 + 0.08), 0.0, _sign_color(rng), Vector2(3, 2), 1.25, rng.randf() * 120.0)
-	_add_block(tower, Vector3(sign_w + 0.45, 0.10, 0.07), Vector3(sign_x, sign_y + sign_h * 0.5 + 0.15, depth * 0.5 + 0.07), _neon_near[_pick_neon(rng)])
-	_add_block(tower, Vector3(sign_w + 0.45, 0.10, 0.07), Vector3(sign_x, sign_y - sign_h * 0.5 - 0.15, depth * 0.5 + 0.07), _neon_near["cyan"])
+	var sign_z: float = depth * 0.34
+	_add_billboard(tower, Vector2(sign_w, sign_h), Vector3(sign_x, sign_y, sign_z), top_y + 0.3, rng)
+	_add_block(tower, Vector3(sign_w + 0.45, 0.10, 0.07), Vector3(sign_x, sign_y + sign_h * 0.5 + 0.15, sign_z + 0.02), _neon_near[_pick_neon(rng)])
+	_add_block(tower, Vector3(sign_w + 0.45, 0.10, 0.07), Vector3(sign_x, sign_y - sign_h * 0.5 - 0.15, sign_z + 0.02), _neon_near["cyan"])
 
 	# Rooftop industrial silhouettes and occasional blinking corner light.
 	for k in range(rng.randi_range(2, 4)):
@@ -1308,6 +1315,17 @@ func _add_strut(parent: Node3D, from: Vector3, to: Vector3, thickness: float, ma
 	return inst
 
 
+## Rooftop billboard: sign face on a dark backing panel, held up by two
+## legs that reach down to the roof (`roof_y`) so it never floats.
+func _add_billboard(parent: Node3D, size: Vector2, center: Vector3, roof_y: float, rng: RandomNumberGenerator) -> void:
+	_add_block(parent, Vector3(size.x + 0.24, size.y + 0.24, 0.14), center + Vector3(0.0, 0.0, -0.09), _structure_alt_mat)
+	_add_sign(parent, size, center + Vector3(0.0, 0.0, 0.0), 0.0, _sign_color(rng), Vector2(3, 2), 1.2, rng.randf() * 120.0)
+	var bottom: float = center.y - size.y * 0.5 - 0.12
+	var leg_h: float = maxf(bottom - roof_y, 0.1)
+	for side in [-1.0, 1.0]:
+		_add_block(parent, Vector3(0.14, leg_h, 0.14), Vector3(center.x + side * size.x * 0.36, roof_y + leg_h * 0.5, center.z - 0.12), _structure_mat)
+
+
 func _add_block(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var inst := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -1402,3 +1420,17 @@ func _add_ring(parent: Node3D, center: Vector3, major: float, minor: float, mat:
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(inst)
 	return inst
+
+## Background colours follow the shared `bg_saturation` shader global so the
+## city never out-shouts ships, enemies and bullets.
+static func _bg_color(c: Color) -> Color:
+	var entry: Variant = ProjectSettings.get_setting("shader_globals/bg_saturation", {})
+	var sat: float = 0.5
+	if entry is Dictionary and (entry as Dictionary).has("value"):
+		sat = float((entry as Dictionary)["value"])
+	var val: float = 0.8
+	var v_entry: Variant = ProjectSettings.get_setting("shader_globals/bg_value", {})
+	if v_entry is Dictionary and (v_entry as Dictionary).has("value"):
+		val = float((v_entry as Dictionary)["value"])
+	var l: float = c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+	return Color(lerpf(l, c.r, sat) * val, lerpf(l, c.g, sat) * val, lerpf(l, c.b, sat) * val, c.a)

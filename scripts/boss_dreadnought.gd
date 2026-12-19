@@ -57,6 +57,9 @@ var _flyover_done: bool = false
 var _flyover_time: float = 0.0
 var _time: float = 0.0
 var _enter_time: float = 0.0
+## Set by main.gd for the cinematic intro: the opening flyover becomes a
+## visible (still non-colliding) pass behind the skyline, nose-first.
+var cinematic_intro: bool = false
 
 var _hull_root: Node3D
 var _reactor_root: Node3D
@@ -123,7 +126,7 @@ func is_targetable() -> bool:
 ## flyover so nothing can collide with or shoot an invisible hull.
 func _set_cloaked(cloaked: bool) -> void:
 	_cloaked = cloaked
-	visible = not cloaked
+	visible = not cloaked or cinematic_intro
 	set_deferred("monitoring", not cloaked)
 	set_deferred("monitorable", not cloaked)
 	for child in get_children():
@@ -685,9 +688,15 @@ func _update_entry(delta: float) -> void:
 	if not _flyover_done:
 		_flyover_time += delta
 		var ft: float = clampf(_flyover_time / maxf(flyover_duration, 0.05), 0.0, 1.0)
-		global_position.x = lerpf(_flyover_start_x, _start_x, ft)
-		global_position.y = _anchor.y
-		global_position.z = 0.0
+		if cinematic_intro:
+			# Sweep right-to-left (nose first) behind the skyline, high up.
+			global_position.x = lerpf(_start_x + 20.0 * _scale, _flyover_start_x - 20.0 * _scale, ft)
+			global_position.y = _anchor.y + 7.0 * _scale
+			global_position.z = -34.0
+		else:
+			global_position.x = lerpf(_flyover_start_x, _start_x, ft)
+			global_position.y = _anchor.y
+			global_position.z = 0.0
 		if ft >= 1.0:
 			_flyover_done = true
 			_enter_time = 0.0
@@ -831,6 +840,14 @@ func _apply_hull_damage(dmg: int) -> void:
 		return
 	if phase == 1 and float(hull_hp) <= float(max_hull_hp) * phase_two_threshold:
 		_enter_phase_two()
+
+
+## Debug helper (F9 menu): instantly kill the boss, bypassing damage clamps.
+func debug_kill() -> void:
+	if _dying or _dead:
+		return
+	_cloaked = false
+	_apply_hull_damage(999999)
 
 
 func _destroy_turret(hp: BossHardpoint) -> void:

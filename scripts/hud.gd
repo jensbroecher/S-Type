@@ -49,9 +49,6 @@ var _clear_title: Label
 var _clear_hint: Label
 var _clear_time: float = -1.0
 
-## Phase banner (shown briefly when the game flips to top-down).
-var _phase_banner: Label
-var _phase_banner_time: float = -1.0
 var _game_over_time: float = 0.0
 
 var _displayed_shield: float = 100.0
@@ -77,16 +74,8 @@ func _resolve_player() -> void:
 	if _main == null or not is_instance_valid(_main):
 		_main = get_parent()
 	if _main != null and is_instance_valid(_main):
-		if _main.has_signal("phase_changed") and not _main.phase_changed.is_connected(_on_phase_changed):
-			_main.phase_changed.connect(_on_phase_changed)
 		if _main.has_signal("stage_cleared") and not _main.stage_cleared.is_connected(_on_stage_cleared):
 			_main.stage_cleared.connect(_on_stage_cleared)
-
-
-func _on_phase_changed(phase: int) -> void:
-	if phase == 2:
-		_phase_banner.visible = true
-		_phase_banner_time = 0.0
 
 
 func _on_stage_cleared() -> void:
@@ -325,21 +314,6 @@ func _build_ui() -> void:
 	_clear_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_clear_box.add_child(_clear_hint)
 
-	# ---- Phase banner (center, shown briefly on the top-down shift) ----
-	_phase_banner = _make_label("TOP-DOWN ALTITUDE", 26, Color(0.55, 0.92, 1.0), 6)
-	_phase_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_phase_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_phase_banner.anchor_left = 0.5
-	_phase_banner.anchor_right = 0.5
-	_phase_banner.anchor_top = 0.5
-	_phase_banner.anchor_bottom = 0.5
-	_phase_banner.offset_left = -340.0
-	_phase_banner.offset_right = 340.0
-	_phase_banner.offset_top = -64.0
-	_phase_banner.offset_bottom = -20.0
-	_phase_banner.visible = false
-	root.add_child(_phase_banner)
-
 
 func _make_label(text: String, font_size: int, color: Color, outline: int) -> Label:
 	var label := Label.new()
@@ -451,23 +425,6 @@ func _update_boss(delta: float) -> void:
 
 
 func _update_banners(delta: float) -> void:
-	# Top-down phase banner: fades in, holds, fades out over ~2.8s.
-	if _phase_banner_time >= 0.0:
-		_phase_banner_time += delta
-		var t: float = _phase_banner_time
-		var alpha: float = 1.0
-		if t < 0.45:
-			alpha = t / 0.45
-		elif t > 2.2:
-			alpha = maxf(1.0 - (t - 2.2) / 0.6, 0.0)
-		if _phase_banner.label_settings != null:
-			var c: Color = _phase_banner.label_settings.font_color
-			c.a = alpha
-			_phase_banner.label_settings.font_color = c
-		if t >= 2.8:
-			_phase_banner.visible = false
-			_phase_banner_time = -1.0
-
 	# Stage-clear banner: fades in then gently breathes.
 	if _clear_time >= 0.0:
 		_clear_time += delta
