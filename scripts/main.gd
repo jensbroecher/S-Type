@@ -2,9 +2,16 @@ extends Node3D
 
 signal score_changed(new_score: int)
 
+const BOSS_SCENE := preload("res://scenes/boss_dreadnought.tscn")
+
 @export var enemy_scene: PackedScene = preload("res://scenes/enemy_basic.tscn")
 @export var spawn_interval: float = 1.85
 @export var max_active_enemies: int = 12
+@export var boss_spawn_wave: int = 8
+@export var escort_interval: float = 2.5
+@export var escort_max_active: int = 3
+@export var escort_min_player_distance: float = 4.5
+@export var post_boss_lull: float = 4.5
 
 @onready var enemies_root: Node3D = $Enemies
 @onready var player_node: Node = get_node_or_null("Player")
@@ -15,6 +22,12 @@ var _spawn_timer: float = 0.6
 var _wave_index: int = 0
 var _player_lost: bool = false
 var _game_started: bool = false
+
+var _boss: Node = null
+var _boss_spawned: bool = false
+var _boss_defeated: bool = false
+var _escort_timer: float = 1.4
+var _lull_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -62,11 +75,84 @@ func add_score(points: int) -> void:
 func _process(delta: float) -> void:
 	if _player_lost or not _game_started:
 		return
+
+	if not _boss_spawned and _wave_index >= boss_spawn_wave:
+		_spawn_boss()
+
+	# Boss fight: normal waves hold while the dreadnought enters and hovers,
+	# and small escorts sweep through the lower lane around it.
+	if _boss != null and is_instance_valid(_boss) and not _boss.is_defeated():
+		if _boss.is_entered():
+			_escort_timer -= delta
+			if _escort_timer <= 0.0:
+				if _count_escorts() < escort_max_active:
+					_spawn_escort()
+				_escort_timer = maxf(1.4, escort_interval + randf_range(-0.45, 0.45))
+		return
+
+	if _boss_defeated and _lull_timer > 0.0:
+		_lull_timer -= delta
+		return
+
 	_spawn_timer -= delta
 	if _spawn_timer <= 0.0:
 		if enemies_root.get_child_count() < max_active_enemies:
 			_spawn_wave()
 		_spawn_timer = maxf(0.85, spawn_interval + randf_range(-0.35, 0.35))
+
+
+func _spawn_boss() -> void:
+	_boss_spawned = true
+	var boss := BOSS_SCENE.instantiate()
+	boss.name = "BossDreadnought"
+	enemies_root.add_child(boss)
+	_boss = boss
+	if boss.has_signal("defeated") and not boss.defeated.is_connected(_on_boss_defeated):
+		boss.defeated.connect(_on_boss_defeated)
+	_escort_timer = 1.4
+
+
+func _on_boss_defeated() -> void:
+	_boss_defeated = true
+	_lull_timer = post_boss_lull
+
+
+func _count_escorts() -> int:
+	var count := 0
+	for child in enemies_root.get_children():
+		if child.has_meta("boss_escort") and not child.is_queued_for_deletion():
+			count += 1
+	return count
+
+
+func _spawn_escort() -> void:
+	if _boss == null or not is_instance_valid(_boss) or not _boss.has_method("get_escort_spawn_position"):
+		return
+	# Never drop an escort straight onto the player: pick another lane point,
+	# or skip this beat if the player is covering every option.
+	var pos: Vector3 = _boss.get_escort_spawn_position()
+	for attempt in range(6):
+		if not _escort_position_too_close(pos):
+			break
+		pos = _boss.get_escort_spawn_position()
+	if _escort_position_too_close(pos):
+		return
+	var hp: int = 1 if randf() < 0.6 else 2
+	var spd: float = randf_range(9.5, 12.0)
+	# Straight flight keeps the escorts in the lane below the hull.
+	var enemy := _spawn_one(pos, spd, 0, 0.0, hp)
+	if enemy != null:
+		enemy.set_meta("boss_escort", true)
+
+
+func _escort_position_too_close(pos: Vector3) -> bool:
+	if player_node == null or not is_instance_valid(player_node):
+		return false
+	if not (player_node is Node3D):
+		return false
+	var to_spawn: Vector3 = (player_node as Node3D).global_position - pos
+	to_spawn.z = 0.0
+	return to_spawn.length() < escort_min_player_distance
 
 
 ## Returns (spawn_x, y_center, y_half_extent) for the current camera view.
@@ -144,12 +230,15 @@ func _spawn_wave() -> void:
 			)
 
 
-func _spawn_one(pos: Vector3, spd: float, pattern: int, amp: float, hp: int) -> void:
+func _spawn_one(pos: Vector3, spd: float, pattern: int, amp: float, hp: int) -> Node3D:
 	var enemy := enemy_scene.instantiate()
 	enemy.speed = spd
 	enemy.flight_pattern = pattern
 	enemy.wave_amplitude = amp
 	enemy.health = hp
 	enemy.score_value = 100 * hp
+	# Position before entering the tree so the enemy's _ready() captures the
+	# spawn height as its wave baseline.
+	enemy.position = pos
 	enemies_root.add_child(enemy)
-	enemy.global_position = pos
+	return enemy as Node3D

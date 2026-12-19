@@ -9,8 +9,27 @@ const SCORE_COLOR := Color(1.0, 0.84, 0.42)
 const SHIELD_HIGH := Color(0.16, 0.82, 1.0, 0.95)
 const SHIELD_LOW := Color(1.0, 0.28, 0.24, 0.95)
 
+const BOSS_BAR_WIDTH := 440.0
+const BOSS_BAR_HEIGHT := 16.0
+const BOSS_FILL_P1 := Color(1.0, 0.20, 0.58, 0.95)
+const BOSS_FILL_P2 := Color(1.0, 0.52, 0.18, 0.95)
+const BOSS_PIP_ALIVE := Color(0.22, 0.86, 1.0, 1.0)
+const BOSS_PIP_DEAD := Color(0.16, 0.18, 0.26, 0.9)
+
 var _player: Node = null
 var _main: Node = null
+
+var _boss: Node = null
+var _boss_box: VBoxContainer
+var _boss_bar: ProgressBar
+var _boss_fill: StyleBoxFlat
+var _boss_track: StyleBoxFlat
+var _boss_phase_label: Label
+var _boss_pips: Array[ColorRect] = []
+var _boss_visible: bool = false
+var _displayed_boss_ratio: float = 1.0
+var _last_boss_hp: int = -1
+var _boss_hit_flash: float = 0.0
 
 var _shield_bar: ProgressBar
 var _shield_fill: StyleBoxFlat
@@ -142,6 +161,95 @@ func _build_ui() -> void:
 	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	score_box.add_child(_score_label)
 
+	# ---- Boss bar (top-center, hidden until the dreadnought arrives) ----
+	_boss_box = VBoxContainer.new()
+	_boss_box.name = "BossBox"
+	_boss_box.anchor_left = 0.5
+	_boss_box.anchor_right = 0.5
+	_boss_box.anchor_top = 0.0
+	_boss_box.anchor_bottom = 0.0
+	_boss_box.offset_left = -BOSS_BAR_WIDTH * 0.5
+	_boss_box.offset_right = BOSS_BAR_WIDTH * 0.5
+	_boss_box.offset_top = 20.0
+	_boss_box.offset_bottom = 74.0
+	_boss_box.add_theme_constant_override("separation", 4)
+	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_box.visible = false
+	root.add_child(_boss_box)
+
+	var boss_header := HBoxContainer.new()
+	boss_header.custom_minimum_size = Vector2(BOSS_BAR_WIDTH, 20.0)
+	boss_header.add_theme_constant_override("separation", 8)
+	boss_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_box.add_child(boss_header)
+
+	var boss_name := _make_label("DREADNOUGHT", 15, Color(1.0, 0.86, 0.90), 4)
+	boss_header.add_child(boss_name)
+
+	var header_spacer := Control.new()
+	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_header.add_child(header_spacer)
+
+	for i in range(2):
+		var pip := ColorRect.new()
+		pip.custom_minimum_size = Vector2(10.0, 10.0)
+		pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pip.color = BOSS_PIP_ALIVE
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		boss_header.add_child(pip)
+		_boss_pips.append(pip)
+
+	_boss_phase_label = _make_label("PHASE I", 13, Color(1.0, 0.72, 0.82), 4)
+	_boss_phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	boss_header.add_child(_boss_phase_label)
+
+	var boss_bar_wrap := Control.new()
+	boss_bar_wrap.custom_minimum_size = Vector2(BOSS_BAR_WIDTH, BOSS_BAR_HEIGHT)
+	boss_bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_box.add_child(boss_bar_wrap)
+
+	_boss_bar = ProgressBar.new()
+	_boss_bar.name = "BossBar"
+	_boss_bar.min_value = 0.0
+	_boss_bar.max_value = 100.0
+	_boss_bar.value = 100.0
+	_boss_bar.show_percentage = false
+	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_wrap.add_child(_boss_bar)
+	_boss_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_boss_track = StyleBoxFlat.new()
+	_boss_track.bg_color = Color(0.07, 0.025, 0.06, 0.82)
+	_boss_track.border_color = Color(1.0, 0.26, 0.60, 0.65)
+	_boss_track.set_border_width_all(2)
+	_boss_track.set_corner_radius_all(6)
+	_boss_track.content_margin_left = 3.0
+	_boss_track.content_margin_right = 3.0
+	_boss_track.content_margin_top = 3.0
+	_boss_track.content_margin_bottom = 3.0
+	_boss_track.shadow_color = Color(0.55, 0.05, 0.30, 0.35)
+	_boss_track.shadow_size = 8
+
+	_boss_fill = StyleBoxFlat.new()
+	_boss_fill.bg_color = BOSS_FILL_P1
+	_boss_fill.set_corner_radius_all(4)
+
+	_boss_bar.add_theme_stylebox_override("background", _boss_track)
+	_boss_bar.add_theme_stylebox_override("fill", _boss_fill)
+
+	# Halfway tick marks the phase-two threshold.
+	var phase_mark := ColorRect.new()
+	phase_mark.color = Color(1.0, 0.90, 0.78, 0.75)
+	phase_mark.anchor_left = 0.5
+	phase_mark.anchor_right = 0.5
+	phase_mark.anchor_top = 0.0
+	phase_mark.anchor_bottom = 1.0
+	phase_mark.offset_left = -1.0
+	phase_mark.offset_right = 1.0
+	phase_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_wrap.add_child(phase_mark)
+
 	# ---- Game over banner (top-center, hidden until the ship is lost) ----
 	_game_over_box = VBoxContainer.new()
 	_game_over_box.name = "GameOverBox"
@@ -189,7 +297,84 @@ func _process(delta: float) -> void:
 
 	_update_shield(delta)
 	_update_score(delta)
+	_update_boss(delta)
 	_update_game_over(delta)
+
+
+func _update_boss(delta: float) -> void:
+	if _boss == null or not is_instance_valid(_boss):
+		_boss = get_tree().get_first_node_in_group("boss")
+		if _boss == null or not is_instance_valid(_boss):
+			_boss = null
+			if _boss_box.visible:
+				_boss_box.visible = false
+			_boss_visible = false
+			return
+
+	var entered: bool = true
+	if _boss.has_method("is_entered"):
+		entered = bool(_boss.call("is_entered"))
+	var defeated: bool = _boss.has_method("is_defeated") and bool(_boss.call("is_defeated"))
+	if not entered or defeated:
+		if _boss_box.visible:
+			_boss_box.visible = false
+		_boss_visible = false
+		return
+
+	var raw_hp: Variant = _boss.get("hull_hp")
+	var raw_max: Variant = _boss.get("max_hull_hp")
+	var hull_hp: float = float(raw_hp) if raw_hp != null else 0.0
+	var max_hp: float = maxf(float(raw_max) if raw_max != null else 1.0, 1.0)
+	var ratio: float = clampf(hull_hp / max_hp, 0.0, 1.0)
+
+	if not _boss_visible:
+		_boss_visible = true
+		_displayed_boss_ratio = ratio
+		_last_boss_hp = int(round(hull_hp))
+		_boss_hit_flash = 0.0
+		_boss_box.visible = true
+
+	# Snap quickly so hits read immediately on such a large target.
+	_displayed_boss_ratio = lerpf(_displayed_boss_ratio, ratio, minf(delta * 12.0, 1.0))
+	if absf(_displayed_boss_ratio - ratio) < 0.0005:
+		_displayed_boss_ratio = ratio
+
+	var hp_now: int = int(round(hull_hp))
+	if _last_boss_hp >= 0 and hp_now < _last_boss_hp:
+		_boss_hit_flash = 1.0
+	_last_boss_hp = hp_now
+
+	_boss_bar.value = _displayed_boss_ratio * 100.0
+
+	var phase_two: bool = false
+	var raw_phase: Variant = _boss.get("phase")
+	if raw_phase != null and int(raw_phase) >= 2:
+		phase_two = true
+
+	_boss_hit_flash = maxf(_boss_hit_flash - delta * 5.0, 0.0)
+	var base_color: Color = BOSS_FILL_P2 if phase_two else BOSS_FILL_P1
+	_boss_fill.bg_color = base_color.lerp(Color(1.0, 1.0, 1.0, 1.0), _boss_hit_flash * 0.85)
+
+	if phase_two:
+		var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+		_boss_track.border_color = Color(1.0, 0.30, 0.62, 0.65).lerp(Color(1.0, 0.62, 0.22, 0.95), pulse)
+		_boss_phase_label.text = "PHASE II - REACTOR EXPOSED"
+		if _boss_phase_label.label_settings != null:
+			_boss_phase_label.label_settings.font_color = Color(1.0, 0.66, 0.30, 0.95).lerp(Color(1.0, 0.94, 0.82), pulse * 0.5)
+	else:
+		_boss_track.border_color = Color(1.0, 0.26, 0.60, 0.65).lerp(Color(1.0, 1.0, 1.0, 0.95), _boss_hit_flash * 0.6)
+		_boss_phase_label.text = "PHASE I"
+		if _boss_phase_label.label_settings != null:
+			_boss_phase_label.label_settings.font_color = Color(1.0, 0.72, 0.82)
+
+	# Turret pips: cyan while a railgun is operational, dark once destroyed.
+	if _boss.has_method("get_turret_alive_flags"):
+		var flags: Variant = _boss.call("get_turret_alive_flags")
+		if flags is Array:
+			var flag_list: Array = flags
+			for i in range(_boss_pips.size()):
+				var alive: bool = i < flag_list.size() and bool(flag_list[i])
+				_boss_pips[i].color = BOSS_PIP_ALIVE if alive else BOSS_PIP_DEAD
 
 
 func _update_game_over(delta: float) -> void:

@@ -14,6 +14,7 @@ static var _engine_wash_wav: AudioStreamWAV
 static var _charge_loop_wav: AudioStreamWAV
 static var _missile_detach_wav: AudioStreamWAV
 static var _missile_ignite_wav: AudioStreamWAV
+static var _railgun_wav: AudioStreamWAV
 
 
 static func play_missile_detach(host: Node) -> void:
@@ -56,6 +57,11 @@ static func play_charged_shot(host: Node) -> void:
 	_play(host, _charged_wav, -6.0, randf_range(0.95, 1.04))
 
 
+static func play_railgun(host: Node) -> void:
+	_ensure_sounds()
+	_play(host, _railgun_wav, -3.0, randf_range(0.92, 1.05))
+
+
 static func play_hit(host: Node) -> void:
 	_ensure_sounds()
 	_play(host, _hit_wav, -11.0, randf_range(0.9, 1.15))
@@ -94,6 +100,7 @@ static func _ensure_sounds() -> void:
 	_charge_loop_wav = _synth_charge_loop()
 	_missile_detach_wav = _synth_missile_detach()
 	_missile_ignite_wav = _synth_missile_ignite()
+	_railgun_wav = _synth_railgun()
 
 
 static func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -364,4 +371,33 @@ static func _synth_missile_ignite() -> AudioStreamWAV:
 		var env: float = minf(t / 0.015, 1.0) * pow(1.0 - u, 1.15)
 		var sig: float = pop + (lp2 * 1.35 + sin(phase) * 0.18) * env
 		samples[i] = clampf(tanh(sig * 1.2), -1.0, 1.0)
+	return _make_wav(samples)
+
+
+static func _synth_railgun() -> AudioStreamWAV:
+	# Heavy magnetic rail discharge: supersonic crack, deep thump, a metallic
+	# ring, and a ragged tail so it reads as far bigger than the player laser.
+	var duration := 0.55
+	var count := int(SAMPLE_RATE * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase_lo := 0.0
+	var phase_ring := 0.0
+	var lp := 0.0
+	for i in range(count):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var u: float = t / duration
+		var white: float = randf_range(-1.0, 1.0)
+		var crack_env: float = pow(maxf(0.0, 1.0 - u * 9.0), 2.4)
+		var hp: float = white - lp
+		lp = lerpf(lp, white, 0.22)
+		var lo_f: float = lerpf(210.0, 38.0, pow(u, 0.42))
+		phase_lo += TAU * lo_f / float(SAMPLE_RATE)
+		var thump: float = sin(phase_lo) * pow(1.0 - u, 1.6) * 0.9
+		var ring_f: float = lerpf(1900.0, 520.0, pow(u, 0.35))
+		phase_ring += TAU * ring_f / float(SAMPLE_RATE)
+		var ring: float = sin(phase_ring) * pow(1.0 - u, 4.0) * 0.32
+		var rumble: float = lp * pow(1.0 - u, 1.2) * 0.9
+		var sig: float = thump + hp * crack_env * 0.85 + ring + rumble
+		samples[i] = clampf(tanh(sig * 1.35), -1.0, 1.0)
 	return _make_wav(samples)

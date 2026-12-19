@@ -249,6 +249,8 @@ func _acquire_target() -> Node3D:
 		if not (child is Node3D) or not is_instance_valid(child):
 			continue
 		var enemy := child as Node3D
+		if enemy.has_method("is_targetable") and not enemy.is_targetable():
+			continue
 		if enemy.global_position.x > 46.0 or enemy.global_position.x < -42.0:
 			continue
 		var d: float = global_position.distance_squared_to(enemy.global_position)

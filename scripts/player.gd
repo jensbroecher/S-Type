@@ -325,6 +325,8 @@ func fire_homing_missiles() -> void:
 		for child in enemies.get_children():
 			if child is Node3D and is_instance_valid(child):
 				var e := child as Node3D
+				if e.has_method("is_targetable") and not e.is_targetable():
+					continue
 				if e.global_position.x > -40.0 and e.global_position.x < 46.0:
 					candidates.append(e)
 		candidates.sort_custom(func(a: Node3D, b: Node3D) -> bool:
